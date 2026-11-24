@@ -1,4 +1,5 @@
 import { BasicNodeData } from '@root/renderer/components/_atoms/graphical-editor/fbd/utils'
+import { inOutConnectionError } from '@root/utils/PLC/inout-pins'
 import { addEdge, Node } from '@xyflow/react'
 import { produce } from 'immer'
 import { StateCreator } from 'zustand'
@@ -103,6 +104,8 @@ export const createFBDFlowSlice: StateCreator<FBDFlowSlice, [], [], FBDFlowSlice
         produce(({ fbdFlows }: FBDFlowState) => {
           const flow = fbdFlows.find((flow) => flow.name === editorName)
           if (!flow) return
+
+          if (inOutConnectionError(changes, flow.rung)) return
 
           flow.rung.edges = addEdge(changes, flow.rung.edges)
           flow.updated = true

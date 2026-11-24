@@ -924,10 +924,13 @@ export const createSharedSlice: StateCreator<
         getState().projectActions.setPous(pous)
 
         const ladderPous = pous.filter((pou) => pou.data.language === 'ld')
+        const recoveredLadderPous = new Set<string>()
         if (ladderPous.length)
           ladderPous.forEach((pou) => {
-            if (pou.data.body.language === 'ld')
-              getState().ladderFlowActions.addLadderFlow(pou.data.body.value as LadderFlowType)
+            if (pou.data.body.language === 'ld') {
+              const recovered = getState().ladderFlowActions.addLadderFlow(pou.data.body.value as LadderFlowType)
+              if (recovered) recoveredLadderPous.add(pou.data.name)
+            }
           })
 
         const fbdPous = pous.filter((pou) => pou.data.language === 'fbd')
@@ -1107,7 +1110,7 @@ export const createSharedSlice: StateCreator<
           files[pou.data.name] = {
             type: pou.type,
             filePath: `/pous/${pou.type}s/${pou.data.name}.json`,
-            saved: true,
+            saved: !recoveredLadderPous.has(pou.data.name),
           }
         })
         projectData.dataTypes.forEach((datatype) => {
@@ -1128,11 +1131,13 @@ export const createSharedSlice: StateCreator<
           saved: true,
         }
         getState().fileActions.setFiles({ files })
-        getState().workspaceActions.setEditingState('saved')
+        getState().workspaceActions.setEditingState(recoveredLadderPous.size ? 'unsaved' : 'saved')
 
         toast({
           title: 'Project opened!',
-          description: 'Your project was opened, and loaded.',
+          description: recoveredLadderPous.size
+            ? `Ladder layout repaired in: ${[...recoveredLadderPous].join(', ')}. Review and save to keep the repaired layout. Project files have not been changed.`
+            : 'Your project was opened, and loaded.',
           variant: 'default',
         })
       }

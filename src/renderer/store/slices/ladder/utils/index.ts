@@ -8,6 +8,7 @@ import { VariableNode } from '@root/renderer/components/_atoms/graphical-editor/
 import { PLCVariable } from '@root/types/PLC/open-plc'
 import { generateNumericUUID } from '@root/utils'
 import { newGraphicalEditorNodeID } from '@root/utils/new-graphical-editor-node-id'
+import { hasLegacyInOutPins } from '@root/utils/PLC/inout-pins'
 import { Edge, Node } from '@xyflow/react'
 
 import { RungLadderState } from '../types'
@@ -45,6 +46,7 @@ export const duplicateLadderRung = (editorName: string, rung: RungLadderState): 
     switch (node.type) {
       case 'block': {
         const newBlock = nodesBuilder.block({
+          legacyInOut: hasLegacyInOutPins(node.data),
           id: nodeMaps[node.id].id,
           posX: node.position.x,
           posY: node.position.y,
@@ -61,9 +63,7 @@ export const duplicateLadderRung = (editorName: string, rung: RungLadderState): 
               (node as BlockNode<BlockVariant>).data.variant.type === 'function-block'
                 ? { name: '' }
                 : node.data.variable,
-            connectedVariables: normalizeConnectedVariables(
-              (node as BlockNode<BlockVariant>).data.connectedVariables,
-            ),
+            connectedVariables: normalizeConnectedVariables((node as BlockNode<BlockVariant>).data.connectedVariables),
           },
         } as BlockNode<BlockVariant>
       }

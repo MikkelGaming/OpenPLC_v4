@@ -748,3 +748,117 @@ files were byte-compared before/after and stayed unchanged. The exported
 configuration page was rendered separately and visually checked. Production
 main/renderer build, TypeScript and ESLint passed. Physical printer acceptance
 remains manual; no user device or debugger was connected.
+
+## Selective Ladder layout recovery (2026-11-24)
+
+Based on the v4.3.0 load-time recovery (268ff3a7b, ae3561d19 and subsequent
+guards), adapted to the existing renderer store rather than importing the new
+upstream branch model. Only OpenPLC editor loading is changed; no firmware,
+project format, compiler, runtime, upload or debugger protocol change is needed.
+
+On loading an LD flow, repair is attempted only for elements at the origin,
+non-finite positions or coincident elements. Rail positions are excluded, as
+are coincident parallel junctions: nested branches legitimately share junction
+coordinates. Custom spacing, negative coordinates and correctly drawn sibling
+rungs are not rearranged. Existing connected-variable migration is preserved.
+
+Recovery uses a detached copy, sizes blocks from their interfaces and invokes
+the existing layout engine. A preflight rejects cycles, dangling edges,
+duplicate IDs, unknown node types and broken parallel pairs. The result must
+retain authored node IDs/types/order, semantic node data and logical edges.
+Variable boxes may be regenerated, but existing bindings must survive. Still
+overlapping or non-finite results are rejected. Each rung succeeds or falls back
+independently; incomplete networks are retained rather than deleted.
+
+The editor announces successful recovery and marks affected POUs unsaved. No
+project file is written during loading. Review and normal Save persist the
+repaired geometry; closing without saving preserves the stored original.
+
+### Acceptance
+
+1. Work on a disposable project copy, with the editor closed while modifying
+   its `.ld` file. Open an unchanged copy first and verify its network layout.
+2. In a second copy, set the `position` of contacts/coils/blocks in one rung to
+   `{ "x": 0, "y": 0 }`. Keep node IDs, edges and all other rungs unchanged.
+3. Open the copy. Expect a layout-repair notification and an unsaved POU. Check
+   labels, timers, parallel branches and unchanged sibling networks.
+4. Before saving, the file must still contain the damaged positions. Save and
+   reopen; repaired coordinates must stay stable without another repair.
+5. Compile normally and with statement debugging. Logic and IO declarations
+   must be unchanged. A PLC download is not needed for this editor-only change.
+
+Limit: this is conservative recovery, not a replacement layout engine. For
+example, some deeply nested branches still overlap after the existing layout
+algorithm runs. Such a result is discarded and the original network retained;
+the loader does not guess a new circuit or silently claim successful repair.
+
+### Validation result
+
+- 34 recovery tests cover real serial/parallel layouts, block sizing and variable
+  bindings, nested junctions, malformed/cyclic graphs, failure isolation, legacy
+  migration, source immutability and serializer round trips.
+- Final regression run: 78 suites / 674 tests passed. The separately observed
+  four existing `compiler-module.spec.ts` failures are an Electron test-mock
+  issue (`electronApp.getPath` unavailable); that suite was excluded from the
+  final regression command, not repaired as part of this layout change.
+- TypeScript (`--noEmit --skipLibCheck`), ESLint and production main/renderer
+  builds passed.
+- Isolated Electron acceptance on disposable copies of Testproject_Abnahme_430:
+  valid geometry unchanged, damaged first rung recovered, complete second rung
+  unchanged, repair notification/unsaved marker visible, no automatic save,
+  actual save/reopen stable, no renderer errors and original file hash unchanged.
+- Both baseline and repaired project compiled with real MatIEC and the ARM
+  toolchain in normal and statement-debug modes. Generated ST logic matched;
+  debug-build `POUS.c` and `POUS.h` were byte-identical. Embedded debugger comment
+  lines matched as a multiset; their Python-generated ordering is nondeterministic.
+
+No PLC download, hardware scan, firmware change, commit, merge or push was made.
+
+## Single input-side VAR_IN_OUT pins (2026-11-24)
+
+Selective adaptation of v4.3.0's single-pin representation (97a5d574f), taking
+the later removal of automatic migration (c8fb65e70) into account. Newly inserted
+FBD/LD blocks expose each `VAR_IN_OUT` only on the left, marked with a bidirectional
+arrow and a tooltip. Ordinary inputs, outputs and library declarations are not
+changed. ST/C++ implementation and MatIEC copy-back semantics remain unchanged.
+
+New reference connections accept one writable variable; literals, expressions,
+computed block outputs and duplicate incoming wires are rejected. LD uses EN/ENO
+when necessary so a leading BOOL `VAR_IN_OUT` does not become the rung's execution
+input. Debug output badges and printing follow the actual pin representation.
+
+Persisted source-side in-out handles identify legacy two-sided blocks. Loading,
+copying, duplicating and updating them retain that representation, including their
+existing wires. There is no automatic project conversion or new file-format flag.
+The preceding conservative ladder layout recovery also honors legacy block sizing.
+
+### Validation and acceptance
+
+- New regressions cover FBD/LD pin selection, BOOL execution control, legacy load
+  and copy/duplicate behavior, writable-variable checks, ambiguous connections and
+  print labels.
+- Four real XML -> xml2st -> MatIEC -> native C execution tests cover FBD/LD,
+  BOOL/DINT and two simultaneous in-out parameters over five scans. Assertions
+  verify copy-back and the updated value in an output during the same scan.
+  These tests run when the Windows compiler binaries and the optional local GCC
+  test toolchain are available; other installations skip the native fixture.
+- Real Eurosonic ARM builds passed in normal and statement-debug modes for FBD,
+  LD and a C++ function block called from FBD (six builds). Debug variable metadata
+  retains the actual variables and the FB's in-out members.
+- Isolated production Electron checks passed for arrow markers, target/source
+  handle counts, EN/ENO, stable edges/positions after Save and byte-stable reopening.
+  Acceptance on a disposable copy of Testproject_Abnahme_430 also passed: existing
+  correct layouts and logic were preserved, damaged-rung recovery still worked,
+  and the original project remained untouched.
+- TypeScript, ESLint and the production main/renderer build passed. The final
+  regression run passed 80 suites / 698 tests. Its selection excludes the
+  previously documented compiler-module Electron-mock
+  failure; actual compiler acceptance uses the real Electron main process.
+
+To try the new presentation, create a function block with a `VAR_IN_OUT` variable
+and insert a **new** instance into FBD or LD. Connect a declared variable to the
+left arrow pin (in LD, enter it in the attached variable field). Use it directly
+after the call to observe the updated value. Save, reopen and compile. Existing
+two-sided instances deliberately remain as saved; they are not silently migrated.
+
+No M7 firmware, compiler binary, runtime protocol or connected PLC was changed.

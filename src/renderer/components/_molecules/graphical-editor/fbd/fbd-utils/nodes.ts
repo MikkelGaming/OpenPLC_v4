@@ -6,6 +6,7 @@ export const buildGenericNode = <T>({
   blockType,
   connectionLabel,
   executionControl,
+  legacyInOut,
   id,
   position,
 }: BuilderBasicProps & {
@@ -13,6 +14,7 @@ export const buildGenericNode = <T>({
   blockType?: T | undefined
   connectionLabel?: string
   executionControl?: boolean
+  legacyInOut?: boolean
 }) => {
   switch (nodeType) {
     case 'block':
@@ -21,6 +23,7 @@ export const buildGenericNode = <T>({
         position,
         variant: blockType ?? undefined,
         executionControl,
+        legacyInOut,
       })
     case 'input-variable':
     case 'output-variable':

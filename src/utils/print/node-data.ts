@@ -60,9 +60,8 @@ export function blockInputVariables(vars: BlockPinVariable[]): BlockPinVariable[
   return vars.filter((v) => v.class === 'input' || v.class === 'inOut')
 }
 
-export function blockOutputVariables(vars: BlockPinVariable[]): BlockPinVariable[] {
-  // Eurosonic's current editor has IN_OUT pins on both sides.
-  return vars.filter((v) => v.class === 'output' || v.class === 'inOut')
+export function blockOutputVariables(vars: BlockPinVariable[], legacyInOut = true): BlockPinVariable[] {
+  return vars.filter((v) => v.class === 'output' || (legacyInOut && v.class === 'inOut'))
 }
 
 export function inOutVariableNames(vars: BlockPinVariable[]): Set<string> {
