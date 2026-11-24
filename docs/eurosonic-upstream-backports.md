@@ -862,3 +862,68 @@ after the call to observe the updated value. Save, reopen and compile. Existing
 two-sided instances deliberately remain as saved; they are not silently migrated.
 
 No M7 firmware, compiler binary, runtime protocol or connected PLC was changed.
+
+## Data types in individual .dt files (2026-11-24)
+
+The v4.3.0 TYPE/END_TYPE serializer and parser are adapted to our existing project
+model. Explicit Save and Save As write `datatypes/<Name>.dt` for structures,
+enumerations and arrays. The editor, generator, C++ integration and debugger still
+receive the same in-memory `dataTypes` array; no firmware change is involved.
+The existing project tree and table editors remain the editing interface.
+
+Legacy embedded definitions are loaded without conversion. On the first Save,
+`project.before-datatypes.json` retains the previous metadata including its type
+definitions. This is a migration backup, not a complete project/version backup.
+The new `project.json` stores an ordered `dataTypeFiles` index and a publication
+revision, with an empty on-disk `dataTypes` array. The loader resolves the files
+and removes those persistence-only fields from the editor/compiler snapshot.
+Both Save Project (`Ctrl+Shift+S`) and saving an active data type/Resource
+(`Ctrl+S`) use this persistence path. Saving an ordinary POU still saves that POU.
+Additional .dt files are discovered on reopening; indexed missing files, duplicate
+names, malformed declarations and mismatched file/declaration names are errors.
+An external file added after the current snapshot is not silently deleted by Save.
+
+Saving validates a serialize/parse round trip before publishing the types. Array
+display spelling and equivalent absent/empty optional values may be canonicalized;
+unsupported definitions are refused rather than silently altered. Negative and
+multidimensional array bounds, named types, initial values (including zero/FALSE
+and strings containing semicolons) and multiline field comments are covered.
+
+The type directory is staged beside the old directory. A recovery journal keeps
+the previous directory until the new project metadata is published. Failures roll
+back; opening a project after an interrupted save either restores the old types or
+finishes cleanup of the committed generation. A distinct revision distinguishes
+even unchanged saves. Rename/delete replaces the owned .dt set, preventing stale
+types from reappearing. Other ordinary files in `datatypes` are preserved. The
+transaction covers the type directory and project metadata; existing POU/device
+save behavior is retained, not turned into a project-wide transaction. Recovery
+tests simulate interrupted operations, not physical power loss/filesystem damage.
+
+### Acceptance
+
+1. Open a disposable copy of an existing project. Opening alone must not create
+   `datatypes` or change its `project.json`.
+2. Save. Inspect `datatypes/<Name>.dt` and the migration backup. Reopen and check
+   structures, array bounds, enum members and start values in the existing tables.
+3. Rename, duplicate or delete a type using the editor, save and reopen. Obsolete
+   .dt files must not bring deleted definitions back. References retain the
+   editor's existing rename/delete behavior.
+4. Change a type without saving and use Save As. The copy must include the current
+   buffer, while the source project remains unchanged.
+5. Compile normally and with debugging. On Testproject_Abnahme_430 disposable
+   copies, both pre-conversion and converted builds passed with identical generated
+   `POUS.c` and `POUS.h` in both modes.
+
+Older Eurosonic editors that only read embedded definitions cannot safely edit
+the converted format. Do not save converted projects with those older versions.
+No user PLC project, hardware state or M7 firmware was changed during validation.
+
+Validation: 81 regression suites / 728 tests passed (the previously documented
+compiler-module Electron-mock suite remains excluded). The final save-path changes
+were additionally checked with all 48 project/type persistence tests. TypeScript
+and production main/renderer builds passed; ESLint has no errors (one pre-existing
+unsafe-assignment warning remains in the project reader).
+An isolated production Electron session also passed legacy open without writes,
+Save Project migration and backup, reopening with identical type definitions,
+and Ctrl+S in the structure editor with unchanged .dt contents. The original
+test project remained untouched and no renderer errors were reported.

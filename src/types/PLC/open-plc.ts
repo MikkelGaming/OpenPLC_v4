@@ -54,6 +54,7 @@ const PLCEnumeratedDatatypeSchema = z.object({
 
 const PLCStructureVariableSchema = z.object({
   name: z.string(),
+  documentation: z.string().optional(),
   type: z.discriminatedUnion('definition', [
     z.object({
       definition: z.literal('base-type'),
@@ -301,6 +302,9 @@ type PLCDebugVariables = z.infer<typeof PLCDebugVariablesSchema>
 
 const PLCProjectDataSchema = z.object({
   dataTypes: z.array(PLCDataTypeSchema),
+  // Persistence index only; the loader fills dataTypes from these files.
+  dataTypeFiles: z.array(z.string()).optional(),
+  dataTypeRevision: z.string().optional(),
   globalVariableLists: z.array(PLCGlobalVariableListSchema).optional(),
   pous: z.array(PLCPouSchema).default([]),
   configuration: PLCConfigurationSchema,

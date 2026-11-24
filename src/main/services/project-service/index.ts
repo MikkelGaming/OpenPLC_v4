@@ -13,9 +13,10 @@ import { app, BrowserWindow, dialog } from 'electron'
 import { promises } from 'fs'
 import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'path'
 
-import { PLCPou, PLCProject } from '../../../types/PLC/open-plc'
+import { PLCPou, PLCProject, PLCProjectSchema } from '../../../types/PLC/open-plc'
 import { i18n } from '../../../utils/i18n'
 import { createProjectDefaultStructure, readProjectFiles } from './utils'
+import { writeDataTypesAndProject } from './utils/data-type-files'
 
 class ProjectService {
   constructor(private serviceManager: InstanceType<typeof BrowserWindow>) {}
@@ -137,9 +138,11 @@ class ProjectService {
           success: false,
           error: {
             title: i18n.t('projectServiceResponses:openProject.errors.readProject.title'),
-            description: i18n.t('projectServiceResponses:openProject.errors.readProject.description', {
-              filePath: projectPath,
-            }),
+            description:
+              projectFiles.error?.description ??
+              i18n.t('projectServiceResponses:openProject.errors.readProject.description', {
+                filePath: projectPath,
+              }),
             error: projectFiles.error,
           },
         }
@@ -204,9 +207,11 @@ class ProjectService {
           success: false,
           error: {
             title: i18n.t('projectServiceResponses:openProject.errors.readProject.title'),
-            description: i18n.t('projectServiceResponses:openProject.errors.readProject.description', {
-              filePath: directoryPath,
-            }),
+            description:
+              projectFiles.error?.description ??
+              i18n.t('projectServiceResponses:openProject.errors.readProject.description', {
+                filePath: directoryPath,
+              }),
             error: projectFiles.error,
           },
         }
@@ -376,7 +381,7 @@ class ProjectService {
       }
 
       // Publish metadata only after every content write succeeded.
-      await promises.writeFile(join(directoryPath, 'project.json'), JSON.stringify(projectData, null, 2))
+      await writeDataTypesAndProject(directoryPath, projectData)
 
       if (projectData.data.deletedPous && projectData.data.deletedPous.length > 0) {
         for (const deletedPou of projectData.data.deletedPous) {
@@ -413,9 +418,10 @@ class ProjectService {
         success: false,
         error: {
           title: i18n.t('projectServiceResponses:saveProject.errors.failedToSaveFile.title'),
-          description: i18n.t('projectServiceResponses:saveProject.errors.failedToSaveFile.description', {
-            filePath: directoryPath,
-          }),
+          description:
+            i18n.t('projectServiceResponses:saveProject.errors.failedToSaveFile.description', {
+              filePath: directoryPath,
+            }) + (error instanceof Error ? ` ${error.message}` : ''),
           error,
         },
       }
@@ -436,7 +442,10 @@ class ProjectService {
 
       const isPou = typeof content === 'object' && content !== null && 'type' in content && 'data' in content
 
-      if (isPou) {
+      if (basename(filePath).toLowerCase() === 'project.json') {
+        // Ctrl+S on a data type or Resource saves project metadata through this path.
+        await writeDataTypesAndProject(dirname(filePath), PLCProjectSchema.parse(content))
+      } else if (isPou) {
         const pou = content as PLCPou
 
         let actualFilePath = filePath
