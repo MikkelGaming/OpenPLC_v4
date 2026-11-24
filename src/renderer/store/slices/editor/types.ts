@@ -32,6 +32,8 @@ const editorGlobalVariablesSchema = z.discriminatedUnion('display', [
 const editorStructureSchema = z.object({
   description: z.string(),
   selectedRow: z.string(),
+  display: z.enum(['table', 'code']).optional(),
+  code: z.string().optional(),
 })
 
 const taskSchema = z.discriminatedUnion('display', [
@@ -229,6 +231,9 @@ const _editorActionsSchema = z.object({
     .returns(z.void()),
   updateModelStructure: z.function().args(
     z.object({
+      name: z.string().optional(),
+      display: z.enum(['table', 'code']).optional(),
+      code: z.string().optional(),
       selectedRow: z.number().optional(),
       description: z.string().optional(),
     }),

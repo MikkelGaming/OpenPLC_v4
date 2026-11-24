@@ -850,7 +850,7 @@ The preceding conservative ladder layout recovery also honors legacy block sizin
   Acceptance on a disposable copy of Testproject_Abnahme_430 also passed: existing
   correct layouts and logic were preserved, damaged-rung recovery still worked,
   and the original project remained untouched.
-- TypeScript, ESLint and the production main/renderer build passed. The final
+- Project TypeScript checking (`--noEmit --skipLibCheck`), ESLint and the production main/renderer build passed. The final
   regression run passed 80 suites / 698 tests. Its selection excludes the
   previously documented compiler-module Electron-mock
   failure; actual compiler acceptance uses the real Electron main process.
@@ -927,3 +927,60 @@ An isolated production Electron session also passed legacy open without writes,
 Save Project migration and backup, reopening with identical type definitions,
 and Ctrl+S in the structure editor with unchanged .dt contents. The original
 test project remained untouched and no renderer errors were reported.
+
+## Data type code view and used-type deletion warning (2026-11-24)
+
+The table/code toggle is copied from the v4.3.0 frontend with its license notice
+and adjusted imports. The code-view behavior and type-reference traversal are
+adapted to our renderer stores and MatIEC model rather than importing the newer
+STruC++ language-server/store architecture.
+
+Structures, arrays and enumerations can be edited as a single TYPE/END_TYPE
+declaration using the existing ST Monaco editor. Valid edits update the unsaved
+project model synchronously; merely switching views does not dirty the project.
+Incomplete/invalid drafts stay in the named editor model across tab switches.
+They do not replace the last valid type. Returning to the table, saving metadata
+(including Save As), normal/debug compilation, MCP/Codex build snapshots and
+configuration PDF export refuse invalid drafts rather than consume stale types.
+Existing datatype undo/redo also updates the code buffer. Code entry is read-only
+while a PLC debugger or save operation is active.
+
+Name and derivation changes in the TYPE header are rejected. The existing project
+tree rename remains the naming interface; this change does not claim upstream's
+reference-refactoring behavior. The code view accepts the same representable
+syntax as the .dt parser; it does not add aliases or new MatIEC type kinds.
+
+Deleting a used type now lists POU variables, function return types, Resource
+globals, named GVLs, structure fields and array base types, case-insensitively.
+Open declaration buffers and possible native/ST code references are included
+conservatively. Text mentions are not a full language-server reference analysis.
+Cancellation leaves the project untouched. Deleting despite uses requires an
+explicit checkbox tied to the displayed reference list; the store rechecks the
+list before mutation. References are not removed or rewritten by deletion.
+
+Acceptance on a disposable project copy:
+
+1. Open a datatype and switch table/code without editing; no unsaved marker.
+2. Change a field/initial value, switch to the table, save and reopen. Check the
+   value and the .dt file. Repeat for an array and enumeration.
+3. Remove END_TYPE, switch tabs and return. The invalid text must remain. Save,
+   Save As and compile must refuse it; the stored .dt must remain unchanged.
+4. Correct the text and exercise undo/redo, table/code switching and saving.
+5. Delete a type used by a GVL or POU. Inspect the listed uses and cancel. For a
+   disposable type only, explicitly confirm deletion and check save/reopen.
+
+No M7 firmware, runtime, compiler binary or connected PLC is changed.
+
+Validation: 83 regression suites / 739 tests passed, excluding the previously
+documented compiler-module Electron mock failures. After correcting delayed
+Monaco callbacks which could fill the history with identical snapshots, all
+24 focused editor/reference/Save As tests passed. Project TypeScript checking (`--noEmit --skipLibCheck`), ESLint and the
+production main/renderer builds passed. Isolated Electron acceptance verified
+code/table editing, undo/redo after the callback correction, invalid draft retention and save refusal, saved initial
+values, used-type warning/cancel and reopening. Four real MatIEC/ARM builds
+(original and round-tripped copy, normal and debug) passed with byte-identical
+POUS.c/POUS.h. The user's source project remained unchanged.
+
+The final unrestricted TypeScript check reports declaration errors exclusively in
+third-party node_modules (including iterator types and missing declaration names).
+Project source checking with --skipLibCheck passes; dependency declarations were not changed.

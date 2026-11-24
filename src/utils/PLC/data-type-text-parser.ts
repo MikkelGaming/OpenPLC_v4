@@ -14,7 +14,7 @@
  * When `expectedName` is given, the declared name must match it
  * (case-insensitive) — the file name is the type's identity, so a
  * file whose content disagrees with its path is a parse error.  The
- * code view omits it and treats a mismatch as a rename instead.
+ * Eurosonic code view keeps this identity check; renaming is a separate action.
  */
 import type { PLCDataType, PLCStructureVariable } from '@root/types/PLC/open-plc'
 import { baseTypeSchema } from '@root/types/PLC/open-plc'

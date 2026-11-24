@@ -2,6 +2,7 @@ import type { PrintPageSetup, PrintPou, PrintRequest, PrintVar } from '@root/typ
 import { parseGvlDeclarations } from '@root/utils/PLC/global-variable-lists'
 
 import type { RootState } from '../store'
+import { dataTypeDraftError } from './data-type-code'
 import { buildConfigurationTables } from './print-configuration'
 
 export const defaultPrintPage: PrintPageSetup = {
@@ -30,6 +31,8 @@ export function buildPrintRequest(state: PrintState, selection: PrintSelection):
   const editors = new Map([...state.editors, state.editor].map((editor) => [editor.meta.name, editor]))
   const pous: PrintPou[] = []
   if (selection.includeConfiguration) {
+    const typeError = dataTypeDraftError(state)
+    if (typeError) throw new Error(typeError)
     const resourceEditor = [...editors.values()].find((editor) => editor.type === 'plc-resource')
     const resource = state.project.data.configuration.resource
     const pendingGlobals =
