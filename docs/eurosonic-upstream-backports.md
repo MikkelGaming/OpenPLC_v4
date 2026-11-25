@@ -984,3 +984,62 @@ POUS.c/POUS.h. The user's source project remained unchanged.
 The final unrestricted TypeScript check reports declaration errors exclusively in
 third-party node_modules (including iterator types and missing declaration names).
 Project source checking with --skipLibCheck passes; dependency declarations were not changed.
+
+## Project-model completion and definition navigation (2026-11-25)
+
+The upstream Monaco completion/definition UX and the separation between definition
+lookup and navigation activation are adapted to the Eurosonic project model.
+No STruC++ server, compiler replacement, generator changes, firmware changes or
+project format migration are introduced. The original language-server backend and
+its C++ member-mangling rules are not copied.
+
+- ST/IL: GVL members, local/external declarations, project POUs/types, nested
+  STRUCT members, indexed arrays and public custom FB members. Standard FB
+  member completion remains available. Existing callable/snippet completions
+  are retained. A standard FB member navigates to its project's instance
+  declaration because the bundled library has no editable project POU.
+- C++: authored PLC scalar and elementary-array aliases and supported named
+  GVL members. Unsupported STRUCT/FB native accesses are not advertised.
+  This is not a clangd service: arbitrary C++ classes, templates, includes and
+  helper-function definitions are outside this project-model resolver.
+- The declaration code views of POUs, GVLs, resource globals and data types also
+  offer project symbols and definition navigation.
+- Definition lookup/preview does not activate a tab or mutate the project.
+  Explicit navigation opens the existing declaration view, selects the relevant
+  table row where supported, or focuses an already open declaration buffer.
+  Existing code drafts are retained, including invalid text. Invalid variable
+  declarations yield no speculative members; data types retain their last valid
+  model under the existing validation rules.
+- Ctrl+click and the editor context menu use Monaco navigation. **Ctrl+F12**
+  (Cmd+F12 on macOS) is the additional keyboard command; the existing application
+  F12 perspective switch is preserved. Ctrl+Space opens completion suggestions.
+- Providers are scoped to their source model, read current unsaved project
+  state, and release their registration and preview models on teardown. Comments
+  and strings are excluded. There is no save, build, download or debugger action.
+
+Validation: 85 regression suites / 759 tests passed, excluding the previously
+documented compiler-module Electron mock failures. Project TypeScript checking
+(`--noEmit --skipLibCheck`) and ESLint passed. Tests cover nested accesses,
+ST/C++ naming differences, IO/RETAIN metadata, live and inactive declaration
+buffers, invalid declarations, source isolation, preview purity, draft retention
+and provider disposal.
+
+The final 20 focused symbol/provider tests also passed after the Monaco Action2
+command dispatch correction. Production renderer build and isolated Electron
+acceptance passed: ST GVL completion/navigation, STRUCT field navigation, C++
+aliases and GVL navigation, and navigation to an unsaved declaration without
+losing its text. The original project remained untouched. Three known Monaco
+WordHighlighter cancellation messages during tab disposal were traced through
+the production source map to `async.js` / `wordHighlighter.js`; no other renderer
+errors were observed. The existing development cancellation guard cannot match
+their minified production class names; it was not broadened to suppress unrelated errors.
+
+Manual acceptance on a project copy:
+1. In an ST body type `GVL_IO.` and press Ctrl+Space; inspect member names/types
+   and any IO address / RETAIN information.
+2. Use Ctrl+F12 or Ctrl+click on a member to open its GVL. Repeat for a STRUCT
+   field and a declared external variable. Hover/preview alone must not switch tabs.
+3. In C++ request a POU variable by its authored name and a supported GVL member;
+   no STruC++ uppercase/underscore member aliases should be introduced.
+4. Leave a variable declaration unsaved in code mode, navigate away and back to
+   its definition, and verify that the draft survives. F12 still switches perspective.

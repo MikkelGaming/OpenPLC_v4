@@ -94,6 +94,7 @@ const DataTypeEditor = ({ dataTypeName, ...rest }: DatatypeEditorProps) => {
         <>
           <div className='min-h-0 flex-1 overflow-hidden'>
             <VariablesCodeEditor
+              symbolScope={dataTypeName}
               code={code}
               onCodeChange={changeCode}
               shouldUseDarkMode={workspace.systemConfigs.shouldUseDarkMode}

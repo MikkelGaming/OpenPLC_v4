@@ -196,6 +196,7 @@ export function GlobalVariableListsEditor({
             <div className={`h-64 ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
               <VariablesCodeEditor
                 key={list.name}
+                symbolScope={list.name}
                 readOnly={disabled}
                 shouldUseDarkMode={workspace.systemConfigs.shouldUseDarkMode}
                 code={list.variablesText ?? gvlDeclarations(list.variables)}
