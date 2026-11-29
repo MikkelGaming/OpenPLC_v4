@@ -134,9 +134,9 @@ export function IoInventoryPanel() {
     if (hits.length) references.push(`${pou.data.name}: possible source/diagram references ${hits.join(', ')}`)
   }
   const adopt = () => {
-    if (!fresh || !snapshot || busy || snapshot.modules.some((m) => m.type !== 0 && !m.communicationOk)) return
+    if (!fresh || !snapshot || busy) return
     if (openPLCStoreBase.getState().project.meta.path !== project.meta.path) return
-    setLayout(snapshot.modules.map(({ slot, type, ident, registerCount }) => ({ slot, type, ident, registerCount })))
+    setLayout(snapshot.modules.map(({ slot, type }) => ({ slot, type })))
     setConfirm(false)
   }
   return (
@@ -170,7 +170,7 @@ export function IoInventoryPanel() {
         </button>
         <button
           className={button}
-          disabled={!fresh || busy || snapshot?.modules.some((m) => m.type !== 0 && !m.communicationOk)}
+          disabled={!fresh || busy}
           onClick={() => setConfirm(true)}
         >
           Use detected layout…
@@ -181,7 +181,7 @@ export function IoInventoryPanel() {
         {error
           ? `IO operation failed: ${error}. Previous data is not current.`
           : snapshot
-            ? `Read ${new Date(snapshot.readAt).toLocaleTimeString()} from ${snapshot.host}${!snapshot.verified ? ' — all metadata is zero: empty hardware and unsupported firmware cannot be distinguished.' : !fresh ? ' — snapshot expired; read hardware again.' : ' — verified inventory format v1.'}`
+            ? `Read ${new Date(snapshot.readAt).toLocaleTimeString()} from ${snapshot.host}${!snapshot.verified ? ' — all type registers are zero: empty hardware and unsupported firmware cannot be distinguished.' : !fresh ? ' — snapshot expired; read hardware again.' : ' — verified inventory.'}`
             : 'No hardware read yet. The project layout remains available offline.'}
       </p>
       <div className='overflow-x-auto'>
@@ -230,13 +230,6 @@ export function IoInventoryPanel() {
       </div>
       <div className='rounded border border-neutral-200 p-3 dark:border-neutral-700'>
         <h4 className='mb-2 font-semibold'>Slot {selected} — channels and affected references</h4>
-        <p>
-          Project:{' '}
-          {expected ? `ident 0x${expected.ident.toString(16)}, ${expected.registerCount} registers` : 'not configured'}{' '}
-          · Detected:{' '}
-          {detected ? `ident 0x${detected.ident.toString(16)}, ${detected.registerCount} registers` : 'unknown'}
-        </p>
-        <p className='my-2'>Module ident identifies the model, not a serial number.</p>
         {[
           { label: 'Project addresses', module: expected },
           ...(detected && detected.type !== expected?.type ? [{ label: 'Detected addresses', module: detected }] : []),

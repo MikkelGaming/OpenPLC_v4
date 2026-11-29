@@ -1,5 +1,5 @@
 import { decodeIoModule, type IoScanResult } from '@root/types/PLC/io-inventory'
-import { isIP,Socket } from 'net'
+import { isIP, Socket } from 'net'
 
 /** Separate, read-only FC04 connection. Does not touch the debugger session. */
 export async function scanIoInventory(host: string, port = 502): Promise<IoScanResult> {
@@ -27,8 +27,8 @@ export async function scanIoInventory(host: string, port = 502): Promise<IoScanR
       request.writeUInt16BE(6, 4)
       request[6] = 1
       request[7] = 4
-      request.writeUInt16BE(1094 + (slot - 1) * 100, 8)
-      request.writeUInt16BE(6, 10)
+      request.writeUInt16BE(1099 + (slot - 1) * 100, 8)
+      request.writeUInt16BE(1, 10)
       const response = await new Promise<Buffer>((resolve, reject) => {
         let data = Buffer.alloc(0)
         const finish = (error?: Error) => {
@@ -61,18 +61,13 @@ export async function scanIoInventory(host: string, port = 502): Promise<IoScanR
         throw new Error('Unexpected Modbus response')
       if (response[7] === 0x84)
         throw new Error(`Inventory unavailable (Modbus exception ${response[8]}). Check generator firmware.`)
-      if (response[7] !== 4 || response.length !== 21 || response[8] !== 12)
+      if (response[7] !== 4 || response.length !== 11 || response[8] !== 2)
         throw new Error('Invalid inventory response')
-      modules.push(
-        decodeIoModule(
-          slot,
-          Array.from({ length: 6 }, (_, i) => response.readUInt16BE(9 + i * 2)),
-        ),
-      )
+      modules.push(decodeIoModule(slot, response.readUInt16BE(9)))
     }
     return {
       success: true,
-      inventory: { host, readAt: Date.now(), modules, verified: modules.some((m) => m.version === 1) },
+      inventory: { host, readAt: Date.now(), modules, verified: modules.some((module) => module.type !== 0) },
     }
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) }

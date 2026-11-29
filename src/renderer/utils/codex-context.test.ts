@@ -20,10 +20,6 @@ const inventory = (): IoInventory => ({
   modules: Array.from({ length: 7 }, (_, i) => ({
     slot: i + 1,
     type: i === 1 ? 1 : 0,
-    ident: i === 1 ? 32 : 0,
-    registerCount: i === 1 ? 1 : 0,
-    version: i === 1 ? 1 : 0,
-    communicationOk: i === 1,
   })),
 })
 const observation = (): IoObservation => ({
@@ -115,12 +111,7 @@ const source = () =>
         communicationPort: '',
         runtimeJwt: 'secret-jwt',
         password: 'secret-password',
-        ioLayout: inventory().modules.map(({ slot, type, ident, registerCount }) => ({
-          slot,
-          type,
-          ident,
-          registerCount,
-        })),
+        ioLayout: inventory().modules,
         communicationConfiguration: { modbusTCP: { tcpStaticHostConfiguration: { ipAddress: '' } } },
       },
       pinMapping: { pins: [{ name: 'Lamp', location: '%QX120.0' }] },
@@ -219,8 +210,6 @@ test('does not infer empty/unknown hardware or maps for unsupported targets', ()
   c.io.observation!.inventory!.verified = true
   c.io.observation!.inventory!.modules[1].type = 63
   expect(describeCodexContext(c, now).io.slots[1].detected?.channels).toEqual([])
-  c.io.observation!.inventory!.modules[1].version = 2
-  expect(describeCodexContext(c, now).io.status).toBe('unverified-format')
   c.device.board = 'Arduino'
   expect(describeCodexContext(c, now).io).toMatchObject({ status: 'unsupported-target', slots: [] })
 })
