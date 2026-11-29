@@ -3,27 +3,19 @@ import { defaultDeviceConfiguration } from '@root/renderer/store/slices/device/d
 import { deviceConfigurationSchema } from './devices/configuration'
 import { compareIoModule, decodeIoModule, ioChannels, ioLayoutSchema } from './io-inventory'
 
-it('decodes physical slot 2 DIO and little-word-order model ident', () => {
-  expect(decodeIoModule(2, [1, 32, 0, 1, 1, 1])).toEqual({
-    slot: 2,
-    version: 1,
-    ident: 32,
-    registerCount: 1,
-    type: 1,
-    communicationOk: true,
-  })
-  expect(decodeIoModule(1, [1, 0x5678, 0x1234, 1, 1, 4]).ident).toBe(0x12345678)
-  expect(() => decodeIoModule(1, [2, 32, 0, 1, 1, 1])).toThrow()
-  expect(() => decodeIoModule(1, [0, 0, 0, 1, 0, 0])).toThrow()
+it('decodes one type word for each physical slot and validates both values', () => {
+  expect(decodeIoModule(2, 1)).toEqual({ slot: 2, type: 1 })
+  expect(decodeIoModule(1, 42)).toEqual({ slot: 1, type: 42 })
+  expect(() => decodeIoModule(2, 64)).toThrow()
+  expect(() => decodeIoModule(8, 1)).toThrow()
 })
-it('distinguishes communication loss, missing, additional, changed and stale modules', () => {
-  const dio = decodeIoModule(2, [1, 32, 0, 1, 1, 1])
-  const empty = decodeIoModule(2, [0, 0, 0, 0, 0, 0])
-  expect(compareIoModule(dio, dio, true)).toBe('Match')
-  expect(compareIoModule(dio, { ...dio, communicationOk: false }, true)).toBe('Communication lost')
+it('distinguishes missing, additional, changed and stale modules using the type', () => {
+  const dio = decodeIoModule(2, 1)
+  const empty = decodeIoModule(2, 0)
+  expect(compareIoModule({ ...dio, ident: 32, registerCount: 1 }, dio, true)).toBe('Match')
   expect(compareIoModule(dio, empty, true)).toBe('Module missing')
   expect(compareIoModule(empty, dio, true)).toBe('Additional module')
-  expect(compareIoModule(dio, { ...dio, ident: 33 }, true)).toBe('Different module')
+  expect(compareIoModule(dio, decodeIoModule(2, 3), true)).toBe('Different module')
   expect(compareIoModule(dio, dio, false)).toBe('Not verified')
   expect(compareIoModule(undefined, dio, true)).toBe('Not configured')
 })
@@ -39,5 +31,7 @@ it('retains optional expected inventory through configuration serialization and 
   const config = { ...defaultDeviceConfiguration, ioLayout }
   expect(deviceConfigurationSchema.parse(JSON.parse(JSON.stringify(config))).ioLayout).toEqual(ioLayout)
   expect(deviceConfigurationSchema.parse(defaultDeviceConfiguration).ioLayout).toBeUndefined()
+  const typesOnly = ioLayout.map(({ slot, type }) => ({ slot, type }))
+  expect(deviceConfigurationSchema.parse({ ...config, ioLayout: typesOnly }).ioLayout).toEqual(typesOnly)
   expect(() => ioLayoutSchema.parse([...ioLayout.slice(0, 6), ioLayout[0]])).toThrow()
 })

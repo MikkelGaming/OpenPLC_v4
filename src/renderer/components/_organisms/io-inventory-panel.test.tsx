@@ -40,10 +40,6 @@ const inventory = () => ({
   modules: Array.from({ length: 7 }, (_, i) => ({
     slot: i + 1,
     type: i === 1 ? 1 : 0,
-    ident: i === 1 ? 32 : 0,
-    registerCount: i === 1 ? 1 : 0,
-    version: i === 1 ? 1 : 0,
-    communicationOk: i === 1,
   })),
 })
 beforeEach(() => {
@@ -71,7 +67,7 @@ it('keeps reading separate from activation and preserves project state', async (
   fireEvent.click(screen.getByText('Read hardware…'))
   fireEvent.click(screen.getByText('Read inventory only'))
   await waitFor(() => expect(read).toHaveBeenCalledWith('192.168.200.159'))
-  await screen.findByText(/verified inventory format/)
+  await screen.findByText(/verified inventory/)
   expect(rescan).not.toHaveBeenCalled()
   expect(mockSetLayout).not.toHaveBeenCalled()
   expect(JSON.stringify(mockState)).toBe(before)
@@ -90,7 +86,7 @@ it('blocks overlapping actions and invalidates an old snapshot on activation fai
   render(<IoInventoryPanel />)
   fireEvent.click(screen.getByText('Read hardware…'))
   fireEvent.click(screen.getByText('Read inventory only'))
-  await screen.findByText(/verified inventory format/)
+  await screen.findByText(/verified inventory/)
   let finish!: (value: unknown) => void
   rescan.mockImplementation(
     () =>

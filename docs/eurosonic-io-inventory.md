@@ -1,20 +1,21 @@
 # Eurosonic IO inventory and manual scan
 
 Configuration > Board Settings includes an IO inventory panel for
-Eurosonic_Gen2 targets. It reads physical slots 1..7 using the same firmware
-metadata contract consumed by ES_GEN2_APP. A separate short-lived Modbus TCP
-connection (port 502, unit ID 1, FC04 only) leaves debugger connections intact.
+Eurosonic_Gen2 targets. It reads physical slots 1..7 on demand over a
+short-lived Modbus TCP connection (port 502, unit ID 1, FC04 only). The
+WebApp obtains versions and slot types on request via WebSocket 0x14/0x15. The
+original cyclic WebSocket frame 0x01 is dedicated to generator process values.
+The Modbus inventory read leaves the debugger connection intact.
 The read-only path sends no output, mode, flash, upload or firmware configuration command.
 The explicit scan/activation path is described below.
 
 ## Sources and addressing
 
-Verified against ES_GEN2_APP README.md and lib/features/generator/models/
-io_module_state.dart, and ESSTM_H7_M7 docs/IO_MODULE_REGISTERS.md,
-src/CModuleInventory.h and src/CFieldbusModule.h. Metadata for slot s is at PDU address 1094+(s-1)*100, six words:
-version, ident low, ident high, register count, communication OK, module type.
-Known types: 1 DIO, 2 AI, 3 AO. Ident is a model ID, not a serial number.
-Unknown types are retained but have no invented channel map.
+The firmware contract is documented in ESSTM_H7_M7 docs/IO_MODULE_REGISTERS.md
+and implemented in src/CModuleInventory.h and src/CFieldbusModule.h.
+Each FC04 request reads a single word at zero-based PDU address
+1099+(s-1)*100 for slot s (Modbus references 31100 through 31700).
+Known types are 0 empty, 1 DIO, 2 AI and 3 AO. Unknown types are retained.
 
 Physical channels are displayed as 1..8 (digital) / 1..4 (analog).
 DIO channel c maps to %IX/%QX[100+(s-1)*20].[c-1]; analog maps to
@@ -26,21 +27,18 @@ numbers (2..8) and Modbus displayed references must not be confused with these.
 ## Project versus detected layout
 
 The optional `ioLayout` field in devices/configuration.json stores all seven
-expected slots (slot, type, ident, registerCount). Existing projects without
-this field remain valid. It is retained on load, normal Save and Save As.
+expected slots (slot and type). Older projects with ident and registerCount
+fields still load, as do projects without ioLayout. It is retained on load, normal Save and Save As.
 `Use detected layout` opens an explicit confirmation, updates only the device
 configuration and marks it unsaved. It does not save automatically or rewrite
 PLC addresses. The detected snapshot remains transient.
 
-The panel distinguishes match, missing/additional/different modules,
-communication loss and unverified data. Failed/partial reads never replace the
-last snapshot with an empty inventory. A snapshot expires after 30 seconds;
-Read inventory only refreshes it. There is no background hardware discovery.
-Firmware inventories cards at startup; its communication flag is not a
-freshness counter. All-zero metadata cannot distinguish an empty installation
-from older firmware without the metadata extension: it is displayed as
-unverified and cannot be adopted. Valid version-1 occupied metadata verifies
-the format. Communication failures prevent adoption.
+The panel distinguishes match, missing/additional/different modules and
+unverified data. Failed or partial reads retain the last snapshot. A snapshot
+expires after 30 seconds. Read inventory only refreshes it on demand.
+All-zero reads are displayed but stay unverified for layout adoption because
+older firmware may expose unimplemented addresses as zero. The explicit
+hardware rescan can verify an empty layout.
 
 Selecting a slot shows the project/detected channel maps and matching located
 variables plus possible source/diagram address occurrences. This is preparation
@@ -134,3 +132,21 @@ scans added nothing, and the operator confirmed unchanged DIO blinking. The
 actual TypeScript rescan service also passed against the device. The PLC flash
 region remained byte-identical. No nonzero analog output command or calibrated
 analog measurement was performed.
+
+## Inventory contract verification (2026-11-29)
+
+The targeted checks passed 99 tests across seven suites. They covered the
+single-word FC04 requests, fragmented and invalid responses, legacy project
+layouts, explicit activation, the inventory panel and its editor context.
+
+The OpenPLC inventory service read the generator over Modbus TCP port 502 and
+reported the same slot types as the embedded WebApp:
+
+| Physical slot | Module type |
+| --- | --- |
+| 1 | 3 / AO |
+| 2 | 1 / DIO |
+| 3 | 2 / AI |
+| 4–7 | 0 / Empty |
+
+The hardware check exercised the read-only inventory path.

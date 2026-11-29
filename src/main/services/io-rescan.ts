@@ -117,7 +117,7 @@ export async function rescanIoHardware(host: string, port = 502): Promise<IoResc
     if (!inventory.success) throw new Error(`Scan completed, but inventory read failed: ${inventory.error}`)
     if (
       inventory.inventory.modules.some(
-        (module) => reply.added & (1 << (module.slot - 1)) && (!module.type || !module.communicationOk),
+        (module) => reply.added & (1 << (module.slot - 1)) && !module.type,
       )
     )
       throw new Error('Scan completed, but a newly activated slot could not be verified in the inventory')

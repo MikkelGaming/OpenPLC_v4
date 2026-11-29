@@ -5,7 +5,7 @@ import {
   ioChannels,
   ioLayoutSchema,
   type IoModule,
-  ioModuleSchema,
+  ioSlotSchema,
   moduleName,
 } from '../PLC/io-inventory'
 
@@ -74,7 +74,7 @@ export const plcContextSchema = z
                 readAt: z.number().int().nonnegative(),
                 verified: z.boolean(),
                 modules: z
-                  .array(ioModuleSchema.extend({ version: z.number().int(), communicationOk: z.boolean() }))
+                  .array(ioSlotSchema)
                   .length(7)
                   .refine((modules) => new Set(modules.map((m) => m.slot)).size === 7, 'Duplicate detected slot'),
               })
@@ -117,9 +117,7 @@ export function describePlcContext(context: PlcContext, now = Date.now()) {
           ? 'not-read'
           : actual.host !== observation.requestedHost || actual.host !== context.io.configuredHost
             ? 'different-target'
-            : !actual.verified ||
-                !actual.modules.some((m) => m.version === 1) ||
-                actual.modules.some((m) => (m.type !== 0 ? m.version !== 1 : m.version !== 0))
+            : !actual.verified
               ? 'unverified-format'
               : age === null || age < 0 || age >= 30000
                 ? 'stale'
@@ -133,9 +131,9 @@ export function describePlcContext(context: PlcContext, now = Date.now()) {
       status,
       ageMs: age,
       convention:
-        'Physical slots 1..7. Channel 1 corresponds to IEC bit 0. Channel number is NOT a terminal pin number. Identify modules by physical slot, not the ordinal among installed DIO cards. Ident is a model identifier, not a serial number. Unknown module types have no channel map.',
+        'Physical slots 1..7. Channel 1 corresponds to IEC bit 0. Channel number is NOT a terminal pin number. Identify modules by physical slot, not the ordinal among installed DIO cards. Unknown module types have no channel map.',
       freshness:
-        'Manual metadata read; expires after 30 seconds. No hot-plug scan and no live input/output values. Missing metadata is not proof of empty hardware.',
+        'Manual module type read; expires after 30 seconds. No hot-plug scan and no live input/output values. Missing metadata is not proof of empty hardware.',
       slots: eurosonic
         ? Array.from({ length: 7 }, (_, i) => {
             const expected = context.io.expected?.find((m) => m.slot === i + 1)

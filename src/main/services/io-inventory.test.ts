@@ -15,14 +15,13 @@ async function fixture(mode: 'normal' | 'empty' | 'exception' | 'invalid' | 'dis
         return
       }
       const slot = req.readUInt16BE(0)
-      const reply = Buffer.alloc(mode === 'exception' ? 9 : 21)
+      const reply = Buffer.alloc(mode === 'exception' ? 9 : 11)
       reply.writeUInt16BE(mode === 'invalid' ? 99 : slot, 0)
       reply.writeUInt16BE(reply.length - 6, 4)
       reply[6] = 1
       reply[7] = mode === 'exception' ? 0x84 : 4
-      reply[8] = mode === 'exception' ? 2 : 12
-      if (reply.length === 21 && slot === 2 && mode !== 'empty')
-        [1, 32, 0, 1, 1, 1].forEach((v, i) => reply.writeUInt16BE(v, 9 + i * 2))
+      reply[8] = 2
+      if (reply.length === 11 && slot === 2 && mode !== 'empty') reply.writeUInt16BE(1, 9)
       socket.write(reply.subarray(0, 5) as unknown as Uint8Array)
       setTimeout(() => {
         if (!socket.destroyed) socket.write(reply.subarray(5) as unknown as Uint8Array)
@@ -37,7 +36,7 @@ async function fixture(mode: 'normal' | 'empty' | 'exception' | 'invalid' | 'dis
     await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())))
   }
 }
-it('reads seven FC04 blocks with fragmented TCP responses and never writes outputs', async () => {
+it('reads one type register per slot via FC04 with fragmented TCP responses and never writes outputs', async () => {
   const { result, requests } = await fixture('normal')
   expect(result.success).toBe(true)
   if (!result.success) throw new Error(result.error)
@@ -46,8 +45,8 @@ it('reads seven FC04 blocks with fragmented TCP responses and never writes outpu
   expect(requests).toHaveLength(7)
   requests.forEach((req, i) => {
     expect(req[7]).toBe(4)
-    expect(req.readUInt16BE(8)).toBe(1094 + i * 100)
-    expect(req.readUInt16BE(10)).toBe(6)
+    expect(req.readUInt16BE(8)).toBe(1099 + i * 100)
+    expect(req.readUInt16BE(10)).toBe(1)
   })
 })
 it('does not treat all-zero legacy registers as a verified empty inventory', async () => {

@@ -554,10 +554,6 @@ function contextAttachment() {
           modules: Array.from({ length: 7 }, (_, i) => ({
             slot: i + 1,
             type: i === 0 ? 1 : 0,
-            ident: 0,
-            registerCount: 0,
-            version: i === 0 ? 1 : 0,
-            communicationOk: i === 0,
           })),
         },
       },

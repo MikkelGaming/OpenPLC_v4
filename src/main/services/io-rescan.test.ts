@@ -33,12 +33,12 @@ async function fixture(mode: Mode) {
         requests.push(req)
         const inventory = req[7] === 4
         const exception = mode === 'legacy' || (inventory && mode === 'read-failed')
-        const reply = Buffer.alloc(exception ? 9 : inventory ? 21 : 17)
+        const reply = Buffer.alloc(exception ? 9 : inventory ? 11 : 17)
         reply.writeUInt16BE(req.readUInt16BE(0), 0)
         reply.writeUInt16BE(reply.length - 6, 4)
         reply[6] = 1
         reply[7] = req[7] | (exception ? 0x80 : 0)
-        reply[8] = inventory && !exception ? 12 : 1
+        reply[8] = inventory && !exception ? 2 : 1
         if (!exception && !inventory) {
           reply[9] = req[9]
           if (req[9] === 1) token = req.readUInt32BE(10)
@@ -54,8 +54,8 @@ async function fixture(mode: Mode) {
           reply.writeUInt32BE(mode === 'wrong-token' && token ? (token ^ 1) >>> 0 : token, 13)
           if (mode === 'bad-frame') reply[8] = 99
         }
-        if (inventory && !exception && mode !== 'empty' && req.readUInt16BE(8) === 1194)
-          [1, 32, 0, 1, 1, 1].forEach((value, i) => reply.writeUInt16BE(value, 9 + i * 2))
+        if (inventory && !exception && mode !== 'empty' && req.readUInt16BE(8) === 1199)
+          reply.writeUInt16BE(1, 9)
         socket.write(reply.subarray(0, 5) as unknown as Uint8Array)
         setTimeout(() => {
           if (!socket.destroyed) socket.write(reply.subarray(5) as unknown as Uint8Array)
