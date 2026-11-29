@@ -1,8 +1,10 @@
 import { StopIcon } from '@root/renderer/assets'
+import { toast } from '@root/renderer/components/_features/[app]/toast/use-toast'
 import { StandardFunctionBlocks } from '@root/renderer/data/library/standard-function-blocks'
 import { compileOnlySelectors } from '@root/renderer/hooks'
 import { useOpenPLCStore } from '@root/renderer/store'
 import type { RuntimeConnection } from '@root/renderer/store/slices/device/types'
+import { dataTypeDraftError } from '@root/renderer/utils/data-type-code'
 import { buildDebugTree } from '@root/renderer/utils/debug-tree-builder'
 import { buildGvlDebugTrees } from '@root/renderer/utils/gvl-debug'
 import {
@@ -371,6 +373,11 @@ export const DefaultWorkspaceActivityBar = ({ zoom }: DefaultWorkspaceActivityBa
   }
 
   const verifyAndCompile = async () => {
+    const typeError = dataTypeDraftError(useOpenPLCStore.getState())
+    if (typeError) {
+      toast({ title: 'Invalid data type code', description: typeError, variant: 'fail' })
+      return
+    }
     if (useOpenPLCStore.getState().workspace.plcOperationsDebuggerActive) return
     if (editingState === 'unsaved') {
       const res = await saveProject({ data: projectData, meta: projectMeta }, deviceDefinitions)
@@ -443,6 +450,12 @@ export const DefaultWorkspaceActivityBar = ({ zoom }: DefaultWorkspaceActivityBa
     }
 
     if (isDebuggerProcessing) {
+      return
+    }
+
+    const typeError = dataTypeDraftError(useOpenPLCStore.getState())
+    if (typeError) {
+      toast({ title: 'Invalid data type code', description: typeError, variant: 'fail' })
       return
     }
 

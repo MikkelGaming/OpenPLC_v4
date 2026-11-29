@@ -7,6 +7,7 @@ import { StateCreator } from 'zustand'
 
 import { LadderFlowSlice, LadderFlowState } from './types'
 import { duplicateLadderRung, normalizeConnectedVariables } from './utils'
+import { recoverRungLayout } from './utils/recover-rung-layout'
 
 export const createLadderFlowSlice: StateCreator<LadderFlowSlice, [], [], LadderFlowSlice> = (setState) => ({
   ladderFlows: [],
@@ -16,6 +17,7 @@ export const createLadderFlowSlice: StateCreator<LadderFlowSlice, [], [], Ladder
       setState({ ladderFlows: [] })
     },
     addLadderFlow: (flow) => {
+      let recoveredLayout = false
       setState(
         produce(({ ladderFlows }: LadderFlowState) => {
           const flowIndex = ladderFlows.findIndex((f) => f.name === flow.name)
@@ -43,7 +45,10 @@ export const createLadderFlowSlice: StateCreator<LadderFlowSlice, [], [], Ladder
                 : node,
             ),
           }))
-          const newFlow = { ...flow, rungs, updated: flow.updated || needsMigration }
+          const recoveredRungs = rungs.map(recoverRungLayout)
+          const recovered = recoveredRungs.some((rung, index) => rung !== rungs[index])
+          recoveredLayout = recovered
+          const newFlow = { ...flow, rungs: recoveredRungs, updated: flow.updated || needsMigration || recovered }
 
           if (flowIndex === -1) {
             ladderFlows.push(newFlow)
@@ -52,6 +57,7 @@ export const createLadderFlowSlice: StateCreator<LadderFlowSlice, [], [], Ladder
           }
         }),
       )
+      return recoveredLayout
     },
     removeLadderFlow: (flowId) => {
       setState(

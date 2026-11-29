@@ -18,6 +18,8 @@ import { promises, readdirSync, readFileSync, writeFileSync } from 'fs'
 import { basename, dirname, extname, join, sep } from 'path'
 import { ZodTypeAny } from 'zod'
 
+import { readDataTypeFiles, recoverDataTypeSave } from './data-type-files'
+
 /**
  * Checks if the given directory is a valid project directory according to the expected structure.
  *
@@ -431,6 +433,11 @@ function readDirectoryRecursive(
 }
 
 export async function readProjectFiles(basePath: string): Promise<IProjectServiceReadFilesResponse> {
+  try {
+    await recoverDataTypeSave(basePath)
+  } catch (error) {
+    return { success: false, error: { title: 'Data type recovery failed', description: String(error), error } }
+  }
   const isValidProjectDirectory = checkIfDirectoryIsAValidProjectDirectory(basePath)
   if (!isValidProjectDirectory.success) {
     return isValidProjectDirectory
@@ -449,8 +456,20 @@ export async function readProjectFiles(basePath: string): Promise<IProjectServic
     const schema = projectDefaultFilesMapSchema[fileName]
     const filePath = join(basePath, fileName)
     try {
-      projectFiles[fileName] = readAndParseFile(filePath, fileName, schema)
-    } catch {
+      projectFiles[fileName] =
+        fileName === 'project.json'
+          ? safeParseProjectFile(fileName, JSON.parse(readFileSync(filePath, 'utf8')), schema)
+          : readAndParseFile(filePath, fileName, schema)
+    } catch (error) {
+      if (fileName === 'project.json')
+        return {
+          success: false,
+          error: {
+            title: 'Cannot read project.json',
+            description: String(error),
+            error,
+          },
+        }
       projectFiles[fileName] = getDefaultSchemaValues(schema)
     }
   }
@@ -596,6 +615,14 @@ export async function readProjectFiles(basePath: string): Promise<IProjectServic
         console.error('Unresolved references:', report.unresolvedReferences)
       }
     }
+  }
+
+  try {
+    returnData.project.data.dataTypes = await readDataTypeFiles(basePath, returnData.project)
+    delete returnData.project.data.dataTypeFiles
+    delete returnData.project.data.dataTypeRevision
+  } catch (error) {
+    return { success: false, error: { title: 'Cannot read data type files', description: String(error), error } }
   }
 
   return {

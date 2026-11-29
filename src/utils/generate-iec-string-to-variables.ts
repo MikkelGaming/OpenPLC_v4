@@ -37,7 +37,7 @@ const hasLibraryPous = (lib: unknown): lib is { pous: Array<{ name: string; type
 }
 
 // Preserve the structured array model when switching between table and text.
-const parseArrayType = (text: string): PLCVariable['type'] | null => {
+export const parseArrayType = (text: string): PLCVariable['type'] | null => {
   const match = /^ARRAY\s*\[([^\]]+)\]\s+OF\s+([a-zA-Z_][a-zA-Z0-9_]*)$/i.exec(text)
   if (!match) return null
   const dimensions = match[1].split(',').map((dimension) => dimension.trim())

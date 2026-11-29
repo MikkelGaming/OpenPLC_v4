@@ -203,15 +203,20 @@ export const createEditorSlice: StateCreator<RootState, [], [], EditorSlice> = (
         }),
       ),
 
-    updateModelStructure: ({ selectedRow, description }) =>
+    updateModelStructure: ({ selectedRow, description, name, display, code }) =>
       setState(
         produce((state: EditorState) => {
-          const { editor } = state
-          if (editor.type === 'plc-datatype') {
+          const target = name ?? state.editor.meta.name
+          for (const editor of [state.editor, ...state.editors]) {
+            if (editor.type !== 'plc-datatype' || editor.meta.name !== target) continue
             editor.structure = {
+              ...editor.structure,
               selectedRow: selectedRow !== undefined ? selectedRow.toString() : editor.structure.selectedRow,
               description: description ? description : editor.structure.description,
+              ...(display !== undefined ? { display } : {}),
+              ...(code !== undefined ? { code } : {}),
             }
+            if (display === 'table') delete editor.structure.code
           }
         }),
       ),

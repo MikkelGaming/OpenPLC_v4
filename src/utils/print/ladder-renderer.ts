@@ -1,4 +1,5 @@
 import type { RungLadderState } from '@root/types/IPC/print'
+import { hasLegacyInOutPins } from '@root/utils/PLC/inout-pins'
 import type { Node } from '@xyflow/react'
 
 import { edgeToDrawOp, isVisibleEdge } from './edges'
@@ -170,7 +171,10 @@ function blockOps(node: Node): DrawOp[] {
   const variant = getRecord(node.data, 'variant')
   const vars = getBlockVariables(node.data)
   const inputs = blockInputVariables(vars).map((v) => v.name)
-  const outputs = blockOutputVariables(vars).map((v) => v.name)
+  const outputs = blockOutputVariables(
+    vars,
+    !Array.isArray(node.data.outputHandles) || hasLegacyInOutPins(node.data),
+  ).map((v) => v.name)
   const inOuts = inOutVariableNames(vars)
 
   const ops: DrawOp[] = [

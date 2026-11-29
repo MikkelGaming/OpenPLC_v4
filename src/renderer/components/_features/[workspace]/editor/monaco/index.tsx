@@ -9,6 +9,9 @@ import {
   formatIecDebugValue,
   iecDebugValueSize,
 } from '@root/renderer/utils/iec-debug'
+import { projectSymbolContext } from '@root/renderer/utils/project-symbol-context'
+import { registerProjectDefinitionAction, registerProjectSymbols } from '@root/renderer/utils/project-symbol-provider'
+import { projectRootSymbols, symbolAccess } from '@root/renderer/utils/project-symbols'
 import { PLCVariable } from '@root/types/PLC'
 import type { IecDebugResumeMode, IecDebugVariable } from '@root/types/PLC/iec-debug'
 import { baseTypeSchema, type PLCPou } from '@root/types/PLC/open-plc'
@@ -649,35 +652,15 @@ const MonacoEditor = (props: monacoEditorProps): ReturnType<typeof PrimitiveEdit
   const globalVariableLists = useOpenPLCStore((state) => state.project.data.globalVariableLists)
 
   useEffect(() => {
-    if (!['st', 'cpp', 'il'].includes(language)) return
-    const provider = monaco.languages.registerCompletionItemProvider(language, {
-      triggerCharacters: ['.'],
-      provideCompletionItems: (model, position) => {
-        const before = model.getLineContent(position.lineNumber).slice(0, position.column - 1)
-        const access = before.match(/\b([A-Za-z_]\w*)\.([A-Za-z_]\w*)?$/)
-        const list = globalVariableLists?.find((item) => item.name.toLowerCase() === access?.[1].toLowerCase())
-        if (!list) return { suggestions: [] }
-        const range = {
-          startLineNumber: position.lineNumber,
-          endLineNumber: position.lineNumber,
-          startColumn: position.column - (access?.[2]?.length ?? 0),
-          endColumn: position.column,
-        }
-        return {
-          suggestions: list.variables.map((v) => ({
-            label: v.name,
-            insertText: v.name,
-            detail: `${v.type.value}${v.location ? ' AT ' + v.location : ''}`,
-            documentation: v.documentation,
-            kind: monaco.languages.CompletionItemKind.Variable,
-            range,
-          })),
-        }
-      },
-    })
-    return () => provider.dispose()
-  }, [language, globalVariableLists])
-
+    const model = editorRef.current?.getModel()
+    if (!editorMounted || !model || language === 'python') return
+    const provider = registerProjectSymbols(monaco, model, name, language, openPLCStoreBase.getState)
+    const action = registerProjectDefinitionAction(monaco, editorRef.current!)
+    return () => {
+      provider.dispose()
+      action.dispose()
+    }
+  }, [editorMounted, name, language, path])
   const globalVariablesSuggestions = useCallback(
     (range: monaco.IRange) => {
       const suggestions = tableGlobalVariablesCompletion({
@@ -841,6 +824,9 @@ const MonacoEditor = (props: monacoEditorProps): ReturnType<typeof PrimitiveEdit
     const disposable = monaco.languages.registerCompletionItemProvider(language, {
       triggerCharacters: ['.'],
       provideCompletionItems: (model, position) => {
+        if (model !== editorRef.current?.getModel()) return { suggestions: [] }
+        const access = symbolAccess(model.getValue(), model.getOffsetAt(position), false)
+        if (access === undefined || access.includes('.')) return { suggestions: [] }
         const textUntilPosition = model.getValueInRange({
           startLineNumber: position.lineNumber,
           startColumn: 1,
@@ -919,7 +905,16 @@ const MonacoEditor = (props: monacoEditorProps): ReturnType<typeof PrimitiveEdit
         ]
         const uniqueSuggestions = Array.from(new Map(suggestions.map((s) => [s.label, s])).values())
 
-        return { suggestions: uniqueSuggestions }
+        const projectNames = new Set(
+          projectRootSymbols(projectSymbolContext(openPLCStoreBase.getState()), name)
+            .filter((s) => s.kind !== 'function')
+            .map((s) => s.name.toLowerCase()),
+        )
+        return {
+          suggestions: uniqueSuggestions.filter(
+            (item) => !projectNames.has((typeof item.label === 'string' ? item.label : item.label.label).toLowerCase()),
+          ),
+        }
       },
     })
     return () => disposable.dispose()
@@ -975,6 +970,9 @@ const MonacoEditor = (props: monacoEditorProps): ReturnType<typeof PrimitiveEdit
 
     const completionDisposable = monaco.languages.registerCompletionItemProvider('cpp', {
       provideCompletionItems: (model, position) => {
+        if (model !== editorRef.current?.getModel()) return { suggestions: [] }
+        const access = symbolAccess(model.getValue(), model.getOffsetAt(position), true)
+        if (access === undefined || access.includes('.')) return { suggestions: [] }
         const word = model.getWordUntilPosition(position)
         const range = {
           startLineNumber: position.lineNumber,
@@ -999,7 +997,14 @@ const MonacoEditor = (props: monacoEditorProps): ReturnType<typeof PrimitiveEdit
           ...variableSuggestions,
         ]
 
-        return { suggestions }
+        const projectNames = new Set(
+          projectRootSymbols(projectSymbolContext(openPLCStoreBase.getState()), name, true).map((s) => s.name),
+        )
+        return {
+          suggestions: suggestions.filter(
+            (item) => !projectNames.has(typeof item.label === 'string' ? item.label : item.label.label),
+          ),
+        }
       },
     })
 

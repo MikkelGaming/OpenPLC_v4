@@ -3,10 +3,12 @@ import { BasicNodeData } from '@root/renderer/components/_atoms/graphical-editor
 import { toast } from '@root/renderer/components/_features/[app]/toast/use-toast'
 import { useOpenPLCStore } from '@root/renderer/store'
 import { RungLadderState } from '@root/renderer/store/slices'
+import { dataTypeReferences } from '@root/renderer/utils/data-type-references'
 import { PLCVariable } from '@root/types/PLC'
 import { PLCPou } from '@root/types/PLC/open-plc'
+import { useState } from 'react'
 
-import { Modal, ModalContent } from '../../_molecules/modal'
+import { Modal, ModalContent, ModalTitle } from '../../_molecules/modal'
 
 const compareVariableTypes = (type1: PLCVariable['type'], type2: PLCVariable['type']): boolean => {
   if (type1.definition !== type2.definition) return false
@@ -31,6 +33,7 @@ export type DeleteDatatype = {
   type: 'datatype'
   file: string
   path: string
+  confirmedReferences?: string
 }
 
 export type DeleteLadderRung = {
@@ -48,6 +51,10 @@ export type ConfirmDeleteModalProps = {
 
 const ConfirmDeleteElementModal = ({ isOpen, data, ...rest }: ConfirmDeleteModalProps) => {
   const store = useOpenPLCStore()
+  const references =
+    data.type === 'datatype' ? dataTypeReferences(data.file, store.project, [...store.editors, store.editor]) : []
+  const referenceKey = JSON.stringify(references)
+  const [confirmedKey, setConfirmedKey] = useState<string | null>(null)
   const {
     editor,
     projectActions: { deleteVariable },
@@ -124,7 +131,10 @@ const ConfirmDeleteElementModal = ({ isOpen, data, ...rest }: ConfirmDeleteModal
   const handleDeleteDatatype = async (data: DeleteDatatype) => {
     const { file: targetLabel } = data
 
-    const res = await deleteDatatypeAction(data)
+    const res = await deleteDatatypeAction({
+      ...data,
+      confirmedReferences: confirmedKey === referenceKey ? referenceKey : undefined,
+    })
     if (!res.success) {
       toast({
         title: res.error?.title || 'Error deleting datatype',
@@ -193,6 +203,7 @@ const ConfirmDeleteElementModal = ({ isOpen, data, ...rest }: ConfirmDeleteModal
   }
 
   const handleCloseModal = () => {
+    setConfirmedKey(null)
     closeModal()
   }
 
@@ -207,18 +218,43 @@ const ConfirmDeleteElementModal = ({ isOpen, data, ...rest }: ConfirmDeleteModal
       }}
       {...rest}
     >
-      <ModalContent className='flex max-h-80 w-[300px] select-none flex-col items-center justify-evenly rounded-lg'>
+      <ModalContent
+        className={`flex max-h-[80vh] ${references.length ? 'w-[520px]' : 'w-[300px]'} select-none flex-col items-center justify-evenly overflow-y-auto rounded-lg`}
+      >
+        <ModalTitle className='sr-only'>Delete {data.file}</ModalTitle>
         <div className='flex select-none flex-col items-center gap-6'>
           <WarningIcon className='mr-2 mt-2 h-[73px] w-[73px]' />
           <div>
             <p className='text-m w-full text-center font-bold text-gray-600 dark:text-neutral-100'>
               Are you sure you want to delete this item?
             </p>
+            {references.length > 0 && (
+              <div className='mt-3 text-sm text-neutral-950 dark:text-neutral-100'>
+                <p>
+                  Data type "{data.file}" is still used. Deleting it leaves these references unresolved and may prevent
+                  compilation.
+                </p>
+                <ul className='my-3 max-h-40 list-disc overflow-y-auto pl-5'>
+                  {references.map((reference) => (
+                    <li key={reference}>{reference}</li>
+                  ))}
+                </ul>
+                <label className='flex items-start gap-2'>
+                  <input
+                    type='checkbox'
+                    checked={confirmedKey === referenceKey}
+                    onChange={(event) => setConfirmedKey(event.target.checked ? referenceKey : null)}
+                  />
+                  Delete this type despite these references
+                </label>
+              </div>
+            )}
           </div>
           <div className='flex w-[200px] flex-col gap-1 space-y-2 text-sm'>
             <button
               onClick={() => void handleDeleteElement()}
-              className='w-full rounded-lg bg-brand px-4 py-2 text-center font-medium text-white'
+              disabled={references.length > 0 && confirmedKey !== referenceKey}
+              className='w-full rounded-lg bg-brand px-4 py-2 text-center font-medium text-white disabled:opacity-40'
             >
               Delete
             </button>

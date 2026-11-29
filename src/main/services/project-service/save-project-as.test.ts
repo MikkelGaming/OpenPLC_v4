@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 import { defaultDeviceConfiguration } from '@root/renderer/store/slices/device/data'
 import type { SaveProjectRequest } from '@root/types/IPC/project-service'
+import type { PLCProject } from '@root/types/PLC/open-plc'
 import { parseTextualPouFromString } from '@root/utils/PLC/pou-text-parser'
 import { dialog } from 'electron'
 import { existsSync, promises } from 'fs'
@@ -112,6 +113,44 @@ it('cancels without creating a destination', async () => {
   jest.mocked(dialog.showSaveDialog).mockResolvedValue({ canceled: true, filePath: '' })
   expect(await service.saveProjectAs(input())).toEqual({ success: false, canceled: true })
   expect(existsSync(target)).toBe(false)
+})
+
+it('saves unsaved data types as .dt files and reopens them without changing the source', async () => {
+  const data = input()
+  data.content.projectData.data.dataTypes = [
+    {
+      name: 'Modes',
+      derivation: 'enumerated',
+      values: [{ description: 'Idle' }, { description: 'ActiveMode' }],
+      initialValue: 'Idle',
+    },
+    {
+      name: 'Counters',
+      derivation: 'array',
+      baseType: { definition: 'base-type', value: 'dint' },
+      dimensions: [{ dimension: '-1..2' }],
+      initialValue: '[4(0)]',
+    },
+  ]
+  const before = structuredClone(data)
+  expect((await service.saveProjectAs(data)).success).toBe(true)
+  expect(data).toEqual(before)
+  expect(await promises.readFile(join(target, 'datatypes/Modes.dt'), 'utf8')).toContain('TYPE')
+  const reopened = await readProjectFiles(target)
+  expect(reopened.success).toBe(true)
+  expect(reopened.data?.project.data.dataTypes).toEqual(before.content.projectData.data.dataTypes)
+  const stored = JSON.parse(await promises.readFile(join(target, 'project.json'), 'utf8')) as PLCProject
+  expect(stored.data.dataTypes).toEqual([])
+  expect(stored.data.dataTypeFiles).toEqual(['Modes.dt', 'Counters.dt'])
+  // Ctrl+S on a type/Resource uses saveFile rather than Save Project.
+  const metadata = reopened.data!.project
+  metadata.data.dataTypes[0].name = 'RenamedModes'
+  expect((await service.saveFile(join(target, 'project.json'), metadata)).success).toBe(true)
+  const afterFileSave = await readProjectFiles(target)
+  expect(afterFileSave.success).toBe(true)
+  expect(afterFileSave.data?.project.data.dataTypes[0].name).toBe('RenamedModes')
+  expect(existsSync(join(target, 'datatypes/Modes.dt'))).toBe(false)
+  expect(existsSync(join(target, 'datatypes/RenamedModes.dt'))).toBe(true)
 })
 
 it.each(['file', 'empty-folder', 'project-folder'])('refuses an existing %s', async (kind) => {

@@ -17,6 +17,14 @@ Each FC04 request reads a single word at zero-based PDU address
 1099+(s-1)*100 for slot s (Modbus references 31100 through 31700).
 Known types are 0 empty, 1 DIO, 2 AI and 3 AO. Unknown types are retained.
 
+This is the former metadata block's sixth word, now read directly. The editor
+no longer reads version, ident, register count or communication status. Layout
+comparison therefore checks module types only; it cannot distinguish two models
+of the same type or detect loss of communication with a previously detected card.
+Such a card keeps its type in the M7 inventory. A fresh type snapshot confirms
+the reported occupancy, not live card communication or working physical outputs.
+Older expected-layout metadata remains loadable but is not used for comparison.
+
 Physical channels are displayed as 1..8 (digital) / 1..4 (analog).
 DIO channel c maps to %IX/%QX[100+(s-1)*20].[c-1]; analog maps to
 %IW/%QW[1000+(s-1)*100+c-1]. AI exposes input words; AO exposes feedback input
@@ -83,8 +91,9 @@ This is an additive scan for cards powered after boot, not general hot swapping.
 Known slot identities, process addresses, the expected project layout, unsaved
 code, PLC mode and debugger sessions are retained. Firmware accepts DIO/AI/AO
 payloads of 1/4/5 registers. Different cards in known slots or unsupported payloads
-reject the whole addition. Missing known cards remain visible as communication
-loss. No compile, save, download, PLC start/stop or automatic refactoring occurs.
+reject the whole addition. The M7 detects communication loss, but the type-only
+OpenPLC inventory does not display that state. No compile, save, download, PLC
+start/stop or automatic refactoring occurs.
 
 New cards participate in the same FPGA/PLC IO synchronization as boot-detected
 cards. Anybus/PROFINET mappings remain immutable until the next generator boot;
@@ -108,12 +117,14 @@ Protocol details and firmware tests: companion M7 `docs/IO_RESCAN.md`.
 2. Open Read hardware… > Read inventory only: the slot must be empty.
 3. Supply the ESDIO and wait for card startup. A read alone still shows the cached
    inventory. Choose Read hardware… > Scan and activate and confirm the target.
-4. Verify the slot, communication OK and channel addresses. The PLC blink must
+4. Verify the slot type and channel addresses. Check communication separately
+   through generator diagnostics. The PLC blink must
    reach the real LED/output without another PLC download. Check other modules,
    all configured PLC task periods and debugger observation remain functional.
 5. Repeat the scan: no new modules, no duplicated mapping or changed addresses.
-6. Remove only the test card's supply: the known module must show communication
-   loss. Restore it: the existing module recovers without a new object/scan.
+6. Remove only the test card's supply: generator diagnostics must report
+   communication loss; OpenPLC's type-only inventory retains the module type.
+   Restore it: the existing module recovers without a new object/scan.
 7. Confirm reading/cancelling does not change project files or unsaved code.
 
 Automated rescan validation uses simulated devices. Subsequent physical
@@ -150,3 +161,35 @@ reported the same slot types as the embedded WebApp:
 | 4–7 | 0 / Empty |
 
 The hardware check exercised the read-only inventory path.
+
+### Extended regression of the single-register implementation
+
+Rechecked commit `4063bfc25` with additional inventory and panel regression
+tests (18 new cases). The full Jest run passed all 86 suites / 782 tests using
+`node node_modules/jest/bin/jest.js --runInBand --no-coverage`.
+TypeScript (`--noEmit --skipLibCheck --incremental false`), targeted ESLint,
+test-file Prettier checks and `git diff --check` also passed. No production
+code was changed for this verification.
+
+The service tests validate transaction/protocol IDs, unit 1, FC04,
+quantity 1 and every slot address. They also cover mixed DIO/AI/AO/empty/unknown
+types, malformed lengths and payloads, an out-of-range or wrong-endian type,
+a timeout without retry, and rejection of a six-word reply to a one-word request.
+A failure at slot 4 must not expose a partial snapshot of slots 1–3.
+
+Automated React UI tests additionally verify all seven rows, unchanged DIO
+addresses, unknown types without invented channels, confirmation/cancellation
+of adoption, ambiguous all-zero inventories, target-IP changes, failed refreshes,
+30-second expiry with no polling, and late responses after a project switch.
+
+Three consecutive calls of the actual TypeScript service against the generator
+returned the same AO/DIO/AI/empty layout shown above. Outgoing requests were
+recorded and checked before sending: each call issued exactly seven FC04 reads
+with unit 1 at PDU addresses 1099, 1199, 1299, 1399, 1499, 1599 and 1699,
+quantity 1. The observed durations were 23, 27 and 13 ms, respectively; these
+are measurements of this setup, not a timing guarantee.
+
+No activation, output write, firmware flash, PLC download or debugger command
+was issued. Card communication status and physical outputs were not tested by
+these reads; they are not contained in the single type register. The UI checks
+were automated component tests, not an interactive desktop acceptance test.

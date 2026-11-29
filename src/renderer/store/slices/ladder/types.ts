@@ -56,7 +56,8 @@ type LadderFlowState = {
 
 type LadderFlowActions = {
   clearLadderFlows: () => void
-  addLadderFlow: (flow: LadderFlowType) => void
+  /** Returns true only when damaged geometry was successfully recovered. */
+  addLadderFlow: (flow: LadderFlowType) => boolean
   removeLadderFlow: (flowId: string) => void
 
   /**

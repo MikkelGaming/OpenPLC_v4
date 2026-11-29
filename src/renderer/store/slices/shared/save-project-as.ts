@@ -1,3 +1,4 @@
+import { dataTypeDraftError } from '@root/renderer/utils/data-type-code'
 import type { SaveProjectAsResponse, SaveProjectRequest } from '@root/types/IPC/project-service'
 import { deviceConfigurationSchema, devicePinSchema } from '@root/types/PLC/devices'
 import { PLCProjectSchema } from '@root/types/PLC/open-plc'
@@ -24,6 +25,8 @@ export type SaveAsState = Pick<
 
 // Build a detached snapshot; never save the source as an intermediate step.
 export function snapshotProject(state: SaveAsState): SaveProjectRequest {
+  const typeError = dataTypeDraftError(state)
+  if (typeError) throw new Error(typeError)
   const projectData = PLCProjectSchema.parse(state.project)
   const editors = new Map([...state.editors, state.editor].map((editor) => [editor.meta.name, editor]))
   const pous = projectData.data.pous.map((pou) => {

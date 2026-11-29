@@ -15,6 +15,7 @@ import type { PLCVariable } from '@root/types/PLC/units/variable'
 import type { VariableReference } from '@root/types/PLC/variable-reference'
 import { cn, generateNumericUUID } from '@root/utils'
 import { newGraphicalEditorNodeID } from '@root/utils/new-graphical-editor-node-id'
+import { blockOutputVariables, hasLegacyInOutPins } from '@root/utils/PLC/inout-pins'
 import { Node, NodeProps, Position } from '@xyflow/react'
 import { FocusEvent, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -22,6 +23,7 @@ import { HighlightedTextArea } from '../../highlighted-textarea'
 import { InputWithRef } from '../../input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../tooltip'
 import { BlockOutputDebugBadges } from '../block-output-debug-badges'
+import { InOutPinMarker } from '../in-out-pin-marker'
 import { BlockVariant as newBlockVariant } from '../types/block'
 import { getBlockDocumentation, getVariableRestrictionType, validateVariableType } from '../utils'
 import { buildHandle, CustomHandle } from './handle'
@@ -67,7 +69,7 @@ export type BlockNodeData<T> = BasicNodeData & {
 
 export type BlockNode<T> = Node<BlockNodeData<T>>
 type BlockProps<T> = NodeProps<BlockNode<T>>
-type BlockBuilderProps<T> = BuilderBasicProps & { variant: T; executionControl?: boolean }
+type BlockBuilderProps<T> = BuilderBasicProps & { variant: T; executionControl?: boolean; legacyInOut?: boolean }
 
 export const DEFAULT_BLOCK_WIDTH = 216
 export const DEFAULT_BLOCK_HEIGHT = 128
@@ -126,9 +128,9 @@ export const BlockNodeElement = <T extends object>({
   const inputConnectors = blockVariables
     .filter((variable) => variable.class === 'input' || variable.class === 'inOut')
     .map((variable) => variable.name)
-  const outputConnectors = blockVariables
-    .filter((variable) => variable.class === 'output' || variable.class === 'inOut')
-    .map((variable) => variable.name)
+  const outputConnectors = blockOutputVariables(blockVariables, hasLegacyInOutPins(data)).map(
+    (variable) => variable.name,
+  )
 
   const [blockNameValue, setBlockNameValue] = useState<string>(blockType === 'generic' ? '' : blockName)
   const [validBlockNameValue, setValidBlockNameValue] = useState<string>(blockNameValue)
@@ -298,6 +300,7 @@ export const BlockNodeElement = <T extends object>({
      * The new block node have a new ID to not conflict with the old block node and to no occur any error of rendering
      */
     const newBlockNode = buildBlockNode({
+      legacyInOut: hasLegacyInOutPins(node.data),
       id: newGraphicalEditorNodeID('BLOCK'),
       posX: node.position.x,
       posY: node.position.y,
@@ -398,6 +401,7 @@ export const BlockNodeElement = <T extends object>({
           className='absolute text-xs'
           style={{ top: DEFAULT_BLOCK_CONNECTOR_Y + index * DEFAULT_BLOCK_CONNECTOR_Y_OFFSET - 10, left: 6 }}
         >
+          {blockVariables.some((v) => v.name === connector && v.class === 'inOut') && <InOutPinMarker />}
           {connector}
         </div>
       ))}
@@ -742,6 +746,7 @@ export const Block = <T extends object>(block: BlockProps<T>) => {
     }
 
     const updatedNewNode = buildBlockNode({
+      legacyInOut: hasLegacyInOutPins(node.data),
       id: newGraphicalEditorNodeID('BLOCK'),
       posX: node.position.x,
       posY: node.position.y,
@@ -938,7 +943,9 @@ export const Block = <T extends object>(block: BlockProps<T>) => {
         blockName={(data.variant as BlockVariant).name}
         blockVariableName={data.variable?.name ?? ''}
         numericId={data.numericId}
-        outputVariables={(data.variant as BlockVariant).variables}
+        outputVariables={(data.variant as BlockVariant).variables.filter(
+          (v) => v.class !== 'inOut' || hasLegacyInOutPins(data),
+        )}
         connectorStartY={DEFAULT_BLOCK_CONNECTOR_Y}
         connectorOffsetY={DEFAULT_BLOCK_CONNECTOR_Y_OFFSET}
         blockWidth={width ?? DEFAULT_BLOCK_WIDTH}
@@ -966,6 +973,7 @@ export const buildBlockNode = <T extends object | undefined>({
   handleY,
   variant,
   executionControl = false,
+  legacyInOut = false,
 }: BlockBuilderProps<T>) => {
   let variantVariables = [...((variant as BlockVariant)?.variables ?? [])]
   const outIndex = variantVariables.findIndex((v) => v.name === 'OUT')
@@ -984,8 +992,13 @@ export const buildBlockNode = <T extends object | undefined>({
       ...(newVariant as BlockVariant),
     },
     executionControl,
+    legacyInOut,
   )
-  const { handles, leftHandles, rightHandles, height, width } = getBlockSize(variantLib, { x: handleX, y: handleY })
+  const { handles, leftHandles, rightHandles, height, width } = getBlockSize(
+    variantLib,
+    { x: handleX, y: handleY },
+    legacyInOut,
+  )
 
   return {
     id,
@@ -1026,13 +1039,12 @@ export const getBlockSize = (
     x: number
     y: number
   },
+  legacyInOut = false,
 ) => {
   const inputConnectors = variant.variables
     .filter((variable) => variable.class === 'input' || variable.class === 'inOut')
     .map((variable) => variable.name)
-  const outputConnectors = variant.variables
-    .filter((variable) => variable.class === 'output' || variable.class === 'inOut')
-    .map((variable) => variable.name)
+  const outputConnectors = blockOutputVariables(variant.variables, legacyInOut).map((variable) => variable.name)
 
   const blockHeight =
     DEFAULT_BLOCK_CONNECTOR_Y +
@@ -1043,7 +1055,9 @@ export const getBlockSize = (
   let variableOutputWidth = 0
   const blockNameWidth = variant.name.length * 12
   inputConnectors.forEach((input) => {
-    const inputWidth = input.length * 12
+    const inputWidth =
+      input.length * 12 +
+      (!legacyInOut && variant.variables.some((v) => v.name === input && v.class === 'inOut') ? 20 : 0)
     if (inputWidth > variableInputWidth) variableInputWidth = inputWidth
   })
   outputConnectors.forEach((output) => {
@@ -1101,7 +1115,11 @@ export const getBlockSize = (
   }
 }
 
-const getBlockVariantAndExecutionControl = (variantLib: BlockVariant, executionControl: boolean) => {
+const getBlockVariantAndExecutionControl = (
+  variantLib: BlockVariant,
+  executionControl: boolean,
+  legacyInOut = false,
+) => {
   const variant = { ...variantLib }
 
   const inputConnectors = variant.variables
@@ -1110,14 +1128,13 @@ const getBlockVariantAndExecutionControl = (variantLib: BlockVariant, executionC
       name: variable.name,
       type: variable.type,
     }))
-  const outputConnectors = variant.variables
-    .filter((variable) => variable.class === 'output' || variable.class === 'inOut')
-    .map((variable) => ({
-      name: variable.name,
-      type: variable.type,
-    }))
+  const outputConnectors = blockOutputVariables(variant.variables, legacyInOut).map((variable) => ({
+    name: variable.name,
+    type: variable.type,
+  }))
 
   const mustHaveExecutionControlEnabled =
+    (!legacyInOut && variant.variables.find((v) => v.class === 'input' || v.class === 'inOut')?.class === 'inOut') ||
     inputConnectors.length === 0 ||
     !validateVariableType('BOOL', inputConnectors[0].type.value.toUpperCase()).isValid ||
     outputConnectors.length === 0 ||

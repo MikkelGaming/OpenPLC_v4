@@ -1,6 +1,8 @@
 import { ISaveDataResponse } from '@root/main/modules/ipc/renderer'
 import { toast } from '@root/renderer/components/_features/[app]/toast/use-toast'
 import { DeleteDatatype, DeletePou } from '@root/renderer/components/_organisms/modals'
+import { dataTypeDraftError } from '@root/renderer/utils/data-type-code'
+import { dataTypeReferences } from '@root/renderer/utils/data-type-references'
 import { syncNodesWithVariables, syncNodesWithVariablesFBD } from '@root/renderer/utils/sync-nodes-with-variables'
 import type { SaveProjectAsResponse } from '@root/types/IPC/project-service'
 import { CreateProjectFileProps, IProjectServiceResponse } from '@root/types/IPC/project-service'
@@ -18,6 +20,7 @@ import {
 import { parseIecStringToVariables } from '@root/utils/generate-iec-string-to-variables'
 import { generateIecVariablesToString } from '@root/utils/generate-iec-variables-to-string'
 import { generatePouCopyUniqueName } from '@root/utils/generate-pou-copy-unique-name'
+import { serializeDataTypeToText } from '@root/utils/PLC/data-type-serializer'
 import { getExtensionFromLanguage } from '@root/utils/PLC/pou-file-extensions'
 import { flushSync } from 'react-dom'
 import { StateCreator } from 'zustand'
@@ -708,10 +711,7 @@ export const createSharedSlice: StateCreator<
 
     update: () => {},
 
-    deleteRequest: () => {
-      const { selectedProjectTreeLeaf } = getState().workspace
-      const { label } = selectedProjectTreeLeaf
-
+    deleteRequest: (label) => {
       const datatype = getState().project.data.dataTypes.find((dt) => dt.name === label)
       if (!datatype) {
         toast({
@@ -732,6 +732,18 @@ export const createSharedSlice: StateCreator<
     },
 
     delete: async (data) => {
+      const state = getState()
+      const references = dataTypeReferences(data.file, state.project, [...state.editors, state.editor])
+      if (references.length && data.confirmedReferences !== JSON.stringify(references))
+        return {
+          success: false,
+          error: {
+            title: 'Data type is in use',
+            description: 'Review the current references before deleting this data type.',
+          },
+        }
+      const draftError = dataTypeDraftError(state)
+      if (draftError) return { success: false, error: { title: 'Invalid data type code', description: draftError } }
       getState().projectActions.deleteDatatype(data.file)
       getState().tabsActions.removeTab(data.file)
       getState().editorActions.removeModel(data.file)
@@ -749,6 +761,8 @@ export const createSharedSlice: StateCreator<
     },
 
     rename: async (datatypeName, newDatatypeName) => {
+      const typeError = dataTypeDraftError(getState())
+      if (typeError) return { success: false, error: { title: 'Invalid data type code', description: typeError } }
       /**
        * Basic name validation
        */
@@ -811,6 +825,10 @@ export const createSharedSlice: StateCreator<
       })
       getState().tabsActions.updateTabName(datatypeName, newDatatypeName)
       getState().editorActions.updateEditorName(datatypeName, newDatatypeName)
+      getState().editorActions.updateModelStructure({
+        name: newDatatypeName,
+        code: serializeDataTypeToText({ ...datatype, name: newDatatypeName }),
+      })
       getState().fileActions.updateFile({
         name: datatypeName,
         newName: newDatatypeName,
@@ -829,6 +847,8 @@ export const createSharedSlice: StateCreator<
     },
 
     duplicate: async (datatypeName) => {
+      const typeError = dataTypeDraftError(getState())
+      if (typeError) return { success: false, error: { title: 'Invalid data type code', description: typeError } }
       const originalDatatype = getState().project.data.dataTypes.find((dt) => dt.name === datatypeName)
 
       if (!originalDatatype) {
@@ -924,10 +944,13 @@ export const createSharedSlice: StateCreator<
         getState().projectActions.setPous(pous)
 
         const ladderPous = pous.filter((pou) => pou.data.language === 'ld')
+        const recoveredLadderPous = new Set<string>()
         if (ladderPous.length)
           ladderPous.forEach((pou) => {
-            if (pou.data.body.language === 'ld')
-              getState().ladderFlowActions.addLadderFlow(pou.data.body.value as LadderFlowType)
+            if (pou.data.body.language === 'ld') {
+              const recovered = getState().ladderFlowActions.addLadderFlow(pou.data.body.value as LadderFlowType)
+              if (recovered) recoveredLadderPous.add(pou.data.name)
+            }
           })
 
         const fbdPous = pous.filter((pou) => pou.data.language === 'fbd')
@@ -1107,7 +1130,7 @@ export const createSharedSlice: StateCreator<
           files[pou.data.name] = {
             type: pou.type,
             filePath: `/pous/${pou.type}s/${pou.data.name}.json`,
-            saved: true,
+            saved: !recoveredLadderPous.has(pou.data.name),
           }
         })
         projectData.dataTypes.forEach((datatype) => {
@@ -1128,11 +1151,13 @@ export const createSharedSlice: StateCreator<
           saved: true,
         }
         getState().fileActions.setFiles({ files })
-        getState().workspaceActions.setEditingState('saved')
+        getState().workspaceActions.setEditingState(recoveredLadderPous.size ? 'unsaved' : 'saved')
 
         toast({
           title: 'Project opened!',
-          description: 'Your project was opened, and loaded.',
+          description: recoveredLadderPous.size
+            ? `Ladder layout repaired in: ${[...recoveredLadderPous].join(', ')}. Review and save to keep the repaired layout. Project files have not been changed.`
+            : 'Your project was opened, and loaded.',
           variant: 'default',
         })
       }
@@ -1346,6 +1371,11 @@ export const createSharedSlice: StateCreator<
       project: ProjectState,
       device: DeviceState['deviceDefinitions'],
     ): Promise<ISaveDataResponse> => {
+      const typeError = dataTypeDraftError(getState())
+      if (typeError) {
+        toast({ title: 'Invalid data type code', description: typeError, variant: 'fail' })
+        return { success: false, reason: { title: 'Invalid data type code', description: typeError } }
+      }
       getState().workspaceActions.setEditingState('save-request')
       toast({
         title: 'Save changes',
@@ -1678,6 +1708,11 @@ export const createSharedSlice: StateCreator<
         }
         case 'data-type':
         case 'resource': {
+          const typeError = dataTypeDraftError(getState())
+          if (typeError) {
+            toast({ title: 'Invalid data type code', description: typeError, variant: 'fail' })
+            return { success: false, error: { title: 'Invalid data type code', description: typeError } }
+          }
           const currentProject = getState().project
           const projectData = PLCProjectSchema.safeParse(currentProject)
           if (!projectData.success) {
@@ -1978,6 +2013,10 @@ export const createSharedSlice: StateCreator<
         const { applyDatatypeSnapshot } = getState().projectActions
 
         applyDatatypeSnapshot(pouName, previous.dataTypes as unknown as PLCDataType)
+        getState().editorActions.updateModelStructure({
+          name: pouName,
+          code: serializeDataTypeToText(previous.dataTypes as unknown as PLCDataType),
+        })
 
         return
       }
@@ -2084,6 +2123,10 @@ export const createSharedSlice: StateCreator<
         const { applyDatatypeSnapshot } = getState().projectActions
 
         applyDatatypeSnapshot(pouName, next.dataTypes as unknown as PLCDataType)
+        getState().editorActions.updateModelStructure({
+          name: pouName,
+          code: serializeDataTypeToText(next.dataTypes as unknown as PLCDataType),
+        })
 
         return
       }

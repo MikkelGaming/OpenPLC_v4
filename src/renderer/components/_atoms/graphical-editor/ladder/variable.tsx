@@ -1,10 +1,12 @@
 import { useDebugCompositeKey } from '@hooks/use-debug-composite-key'
 import * as Popover from '@radix-ui/react-popover'
+import { toast } from '@root/renderer/components/_features/[app]/toast/use-toast'
 import { useOpenPLCStore } from '@root/renderer/store'
 import { RungLadderState } from '@root/renderer/store/slices'
 import { PLCVariable } from '@root/types/PLC'
 import { cn, generateNumericUUID } from '@root/utils'
 import { getLiteralType } from '@root/utils/keywords'
+import { isWritableVariableName } from '@root/utils/PLC/inout-pins'
 import {
   floatToBuffer,
   getVariableTypeInfo,
@@ -225,6 +227,15 @@ const VariableElement = (block: VariableProps) => {
    */
   const handleSubmitVariableValueOnTextareaBlur = (variableName?: string) => {
     const variableNameToSubmit = variableName || variableValue
+    if (data.block.variableType.class === 'inOut' && !isWritableVariableName(variableNameToSubmit)) {
+      setInputError(true)
+      toast({
+        title: 'Invalid VAR_IN_OUT variable',
+        description: 'VAR_IN_OUT requires a writable variable, not a literal or expression.',
+        variant: 'fail',
+      })
+      return
+    }
 
     const { pou, rung, node } = getLadderPouVariablesRungNodeAndEdges(editor, pous, ladderFlows, {
       nodeId: id,

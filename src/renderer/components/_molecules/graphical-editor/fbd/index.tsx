@@ -20,6 +20,7 @@ import {
 } from '@root/renderer/utils/graphical-debug'
 import { cn } from '@root/utils'
 import { newGraphicalEditorNodeID } from '@root/utils/new-graphical-editor-node-id'
+import { inOutConnectionError } from '@root/utils/PLC/inout-pins'
 import {
   addEdge,
   applyEdgeChanges,
@@ -566,6 +567,11 @@ export const FBDBody = ({ rung, nodeDivergences = [], isDebuggerActive = false, 
    * It is used to update the local rung state
    */
   const handleOnConnect = (connection: Connection) => {
+    const error = inOutConnectionError(connection, rungLocal)
+    if (error) {
+      toast({ title: 'Invalid VAR_IN_OUT connection', description: error, variant: 'fail' })
+      return
+    }
     addSnapshot(editor.meta.name)
 
     setRungLocal((rung) => ({

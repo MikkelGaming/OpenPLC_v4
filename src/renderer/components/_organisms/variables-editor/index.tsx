@@ -1213,7 +1213,7 @@ const VariablesEditor = () => {
             className='mb-1 h-full overflow-y-auto'
             style={{ scrollbarGutter: 'stable' }}
           >
-            <VariablesCodeEditor code={editorCode} onCodeChange={setEditorCode} shouldUseDarkMode={shouldUseDarkMode} />
+            <VariablesCodeEditor symbolScope={editor.meta.name} code={editorCode} onCodeChange={setEditorCode} shouldUseDarkMode={shouldUseDarkMode} />
 
             {parseError && <p className='mt-2 text-xs text-red-500'>Error: {parseError}</p>}
           </div>

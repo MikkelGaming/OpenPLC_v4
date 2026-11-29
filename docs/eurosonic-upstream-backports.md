@@ -748,3 +748,298 @@ files were byte-compared before/after and stayed unchanged. The exported
 configuration page was rendered separately and visually checked. Production
 main/renderer build, TypeScript and ESLint passed. Physical printer acceptance
 remains manual; no user device or debugger was connected.
+
+## Selective Ladder layout recovery (2026-11-24)
+
+Based on the v4.3.0 load-time recovery (268ff3a7b, ae3561d19 and subsequent
+guards), adapted to the existing renderer store rather than importing the new
+upstream branch model. Only OpenPLC editor loading is changed; no firmware,
+project format, compiler, runtime, upload or debugger protocol change is needed.
+
+On loading an LD flow, repair is attempted only for elements at the origin,
+non-finite positions or coincident elements. Rail positions are excluded, as
+are coincident parallel junctions: nested branches legitimately share junction
+coordinates. Custom spacing, negative coordinates and correctly drawn sibling
+rungs are not rearranged. Existing connected-variable migration is preserved.
+
+Recovery uses a detached copy, sizes blocks from their interfaces and invokes
+the existing layout engine. A preflight rejects cycles, dangling edges,
+duplicate IDs, unknown node types and broken parallel pairs. The result must
+retain authored node IDs/types/order, semantic node data and logical edges.
+Variable boxes may be regenerated, but existing bindings must survive. Still
+overlapping or non-finite results are rejected. Each rung succeeds or falls back
+independently; incomplete networks are retained rather than deleted.
+
+The editor announces successful recovery and marks affected POUs unsaved. No
+project file is written during loading. Review and normal Save persist the
+repaired geometry; closing without saving preserves the stored original.
+
+### Acceptance
+
+1. Work on a disposable project copy, with the editor closed while modifying
+   its `.ld` file. Open an unchanged copy first and verify its network layout.
+2. In a second copy, set the `position` of contacts/coils/blocks in one rung to
+   `{ "x": 0, "y": 0 }`. Keep node IDs, edges and all other rungs unchanged.
+3. Open the copy. Expect a layout-repair notification and an unsaved POU. Check
+   labels, timers, parallel branches and unchanged sibling networks.
+4. Before saving, the file must still contain the damaged positions. Save and
+   reopen; repaired coordinates must stay stable without another repair.
+5. Compile normally and with statement debugging. Logic and IO declarations
+   must be unchanged. A PLC download is not needed for this editor-only change.
+
+Limit: this is conservative recovery, not a replacement layout engine. For
+example, some deeply nested branches still overlap after the existing layout
+algorithm runs. Such a result is discarded and the original network retained;
+the loader does not guess a new circuit or silently claim successful repair.
+
+### Validation result
+
+- 34 recovery tests cover real serial/parallel layouts, block sizing and variable
+  bindings, nested junctions, malformed/cyclic graphs, failure isolation, legacy
+  migration, source immutability and serializer round trips.
+- Final regression run: 78 suites / 674 tests passed. The separately observed
+  four existing `compiler-module.spec.ts` failures are an Electron test-mock
+  issue (`electronApp.getPath` unavailable); that suite was excluded from the
+  final regression command, not repaired as part of this layout change.
+- TypeScript (`--noEmit --skipLibCheck`), ESLint and production main/renderer
+  builds passed.
+- Isolated Electron acceptance on disposable copies of Testproject_Abnahme_430:
+  valid geometry unchanged, damaged first rung recovered, complete second rung
+  unchanged, repair notification/unsaved marker visible, no automatic save,
+  actual save/reopen stable, no renderer errors and original file hash unchanged.
+- Both baseline and repaired project compiled with real MatIEC and the ARM
+  toolchain in normal and statement-debug modes. Generated ST logic matched;
+  debug-build `POUS.c` and `POUS.h` were byte-identical. Embedded debugger comment
+  lines matched as a multiset; their Python-generated ordering is nondeterministic.
+
+No PLC download, hardware scan, firmware change, commit, merge or push was made.
+
+## Single input-side VAR_IN_OUT pins (2026-11-24)
+
+Selective adaptation of v4.3.0's single-pin representation (97a5d574f), taking
+the later removal of automatic migration (c8fb65e70) into account. Newly inserted
+FBD/LD blocks expose each `VAR_IN_OUT` only on the left, marked with a bidirectional
+arrow and a tooltip. Ordinary inputs, outputs and library declarations are not
+changed. ST/C++ implementation and MatIEC copy-back semantics remain unchanged.
+
+New reference connections accept one writable variable; literals, expressions,
+computed block outputs and duplicate incoming wires are rejected. LD uses EN/ENO
+when necessary so a leading BOOL `VAR_IN_OUT` does not become the rung's execution
+input. Debug output badges and printing follow the actual pin representation.
+
+Persisted source-side in-out handles identify legacy two-sided blocks. Loading,
+copying, duplicating and updating them retain that representation, including their
+existing wires. There is no automatic project conversion or new file-format flag.
+The preceding conservative ladder layout recovery also honors legacy block sizing.
+
+### Validation and acceptance
+
+- New regressions cover FBD/LD pin selection, BOOL execution control, legacy load
+  and copy/duplicate behavior, writable-variable checks, ambiguous connections and
+  print labels.
+- Four real XML -> xml2st -> MatIEC -> native C execution tests cover FBD/LD,
+  BOOL/DINT and two simultaneous in-out parameters over five scans. Assertions
+  verify copy-back and the updated value in an output during the same scan.
+  These tests run when the Windows compiler binaries and the optional local GCC
+  test toolchain are available; other installations skip the native fixture.
+- Real Eurosonic ARM builds passed in normal and statement-debug modes for FBD,
+  LD and a C++ function block called from FBD (six builds). Debug variable metadata
+  retains the actual variables and the FB's in-out members.
+- Isolated production Electron checks passed for arrow markers, target/source
+  handle counts, EN/ENO, stable edges/positions after Save and byte-stable reopening.
+  Acceptance on a disposable copy of Testproject_Abnahme_430 also passed: existing
+  correct layouts and logic were preserved, damaged-rung recovery still worked,
+  and the original project remained untouched.
+- Project TypeScript checking (`--noEmit --skipLibCheck`), ESLint and the production main/renderer build passed. The final
+  regression run passed 80 suites / 698 tests. Its selection excludes the
+  previously documented compiler-module Electron-mock
+  failure; actual compiler acceptance uses the real Electron main process.
+
+To try the new presentation, create a function block with a `VAR_IN_OUT` variable
+and insert a **new** instance into FBD or LD. Connect a declared variable to the
+left arrow pin (in LD, enter it in the attached variable field). Use it directly
+after the call to observe the updated value. Save, reopen and compile. Existing
+two-sided instances deliberately remain as saved; they are not silently migrated.
+
+No M7 firmware, compiler binary, runtime protocol or connected PLC was changed.
+
+## Data types in individual .dt files (2026-11-24)
+
+The v4.3.0 TYPE/END_TYPE serializer and parser are adapted to our existing project
+model. Explicit Save and Save As write `datatypes/<Name>.dt` for structures,
+enumerations and arrays. The editor, generator, C++ integration and debugger still
+receive the same in-memory `dataTypes` array; no firmware change is involved.
+The existing project tree and table editors remain the editing interface.
+
+Legacy embedded definitions are loaded without conversion. On the first Save,
+`project.before-datatypes.json` retains the previous metadata including its type
+definitions. This is a migration backup, not a complete project/version backup.
+The new `project.json` stores an ordered `dataTypeFiles` index and a publication
+revision, with an empty on-disk `dataTypes` array. The loader resolves the files
+and removes those persistence-only fields from the editor/compiler snapshot.
+Both Save Project (`Ctrl+Shift+S`) and saving an active data type/Resource
+(`Ctrl+S`) use this persistence path. Saving an ordinary POU still saves that POU.
+Additional .dt files are discovered on reopening; indexed missing files, duplicate
+names, malformed declarations and mismatched file/declaration names are errors.
+An external file added after the current snapshot is not silently deleted by Save.
+
+Saving validates a serialize/parse round trip before publishing the types. Array
+display spelling and equivalent absent/empty optional values may be canonicalized;
+unsupported definitions are refused rather than silently altered. Negative and
+multidimensional array bounds, named types, initial values (including zero/FALSE
+and strings containing semicolons) and multiline field comments are covered.
+
+The type directory is staged beside the old directory. A recovery journal keeps
+the previous directory until the new project metadata is published. Failures roll
+back; opening a project after an interrupted save either restores the old types or
+finishes cleanup of the committed generation. A distinct revision distinguishes
+even unchanged saves. Rename/delete replaces the owned .dt set, preventing stale
+types from reappearing. Other ordinary files in `datatypes` are preserved. The
+transaction covers the type directory and project metadata; existing POU/device
+save behavior is retained, not turned into a project-wide transaction. Recovery
+tests simulate interrupted operations, not physical power loss/filesystem damage.
+
+### Acceptance
+
+1. Open a disposable copy of an existing project. Opening alone must not create
+   `datatypes` or change its `project.json`.
+2. Save. Inspect `datatypes/<Name>.dt` and the migration backup. Reopen and check
+   structures, array bounds, enum members and start values in the existing tables.
+3. Rename, duplicate or delete a type using the editor, save and reopen. Obsolete
+   .dt files must not bring deleted definitions back. References retain the
+   editor's existing rename/delete behavior.
+4. Change a type without saving and use Save As. The copy must include the current
+   buffer, while the source project remains unchanged.
+5. Compile normally and with debugging. On Testproject_Abnahme_430 disposable
+   copies, both pre-conversion and converted builds passed with identical generated
+   `POUS.c` and `POUS.h` in both modes.
+
+Older Eurosonic editors that only read embedded definitions cannot safely edit
+the converted format. Do not save converted projects with those older versions.
+No user PLC project, hardware state or M7 firmware was changed during validation.
+
+Validation: 81 regression suites / 728 tests passed (the previously documented
+compiler-module Electron-mock suite remains excluded). The final save-path changes
+were additionally checked with all 48 project/type persistence tests. TypeScript
+and production main/renderer builds passed; ESLint has no errors (one pre-existing
+unsafe-assignment warning remains in the project reader).
+An isolated production Electron session also passed legacy open without writes,
+Save Project migration and backup, reopening with identical type definitions,
+and Ctrl+S in the structure editor with unchanged .dt contents. The original
+test project remained untouched and no renderer errors were reported.
+
+## Data type code view and used-type deletion warning (2026-11-24)
+
+The table/code toggle is copied from the v4.3.0 frontend with its license notice
+and adjusted imports. The code-view behavior and type-reference traversal are
+adapted to our renderer stores and MatIEC model rather than importing the newer
+STruC++ language-server/store architecture.
+
+Structures, arrays and enumerations can be edited as a single TYPE/END_TYPE
+declaration using the existing ST Monaco editor. Valid edits update the unsaved
+project model synchronously; merely switching views does not dirty the project.
+Incomplete/invalid drafts stay in the named editor model across tab switches.
+They do not replace the last valid type. Returning to the table, saving metadata
+(including Save As), normal/debug compilation, MCP/Codex build snapshots and
+configuration PDF export refuse invalid drafts rather than consume stale types.
+Existing datatype undo/redo also updates the code buffer. Code entry is read-only
+while a PLC debugger or save operation is active.
+
+Name and derivation changes in the TYPE header are rejected. The existing project
+tree rename remains the naming interface; this change does not claim upstream's
+reference-refactoring behavior. The code view accepts the same representable
+syntax as the .dt parser; it does not add aliases or new MatIEC type kinds.
+
+Deleting a used type now lists POU variables, function return types, Resource
+globals, named GVLs, structure fields and array base types, case-insensitively.
+Open declaration buffers and possible native/ST code references are included
+conservatively. Text mentions are not a full language-server reference analysis.
+Cancellation leaves the project untouched. Deleting despite uses requires an
+explicit checkbox tied to the displayed reference list; the store rechecks the
+list before mutation. References are not removed or rewritten by deletion.
+
+Acceptance on a disposable project copy:
+
+1. Open a datatype and switch table/code without editing; no unsaved marker.
+2. Change a field/initial value, switch to the table, save and reopen. Check the
+   value and the .dt file. Repeat for an array and enumeration.
+3. Remove END_TYPE, switch tabs and return. The invalid text must remain. Save,
+   Save As and compile must refuse it; the stored .dt must remain unchanged.
+4. Correct the text and exercise undo/redo, table/code switching and saving.
+5. Delete a type used by a GVL or POU. Inspect the listed uses and cancel. For a
+   disposable type only, explicitly confirm deletion and check save/reopen.
+
+No M7 firmware, runtime, compiler binary or connected PLC is changed.
+
+Validation: 83 regression suites / 739 tests passed, excluding the previously
+documented compiler-module Electron mock failures. After correcting delayed
+Monaco callbacks which could fill the history with identical snapshots, all
+24 focused editor/reference/Save As tests passed. Project TypeScript checking (`--noEmit --skipLibCheck`), ESLint and the
+production main/renderer builds passed. Isolated Electron acceptance verified
+code/table editing, undo/redo after the callback correction, invalid draft retention and save refusal, saved initial
+values, used-type warning/cancel and reopening. Four real MatIEC/ARM builds
+(original and round-tripped copy, normal and debug) passed with byte-identical
+POUS.c/POUS.h. The user's source project remained unchanged.
+
+The final unrestricted TypeScript check reports declaration errors exclusively in
+third-party node_modules (including iterator types and missing declaration names).
+Project source checking with --skipLibCheck passes; dependency declarations were not changed.
+
+## Project-model completion and definition navigation (2026-11-25)
+
+The upstream Monaco completion/definition UX and the separation between definition
+lookup and navigation activation are adapted to the Eurosonic project model.
+No STruC++ server, compiler replacement, generator changes, firmware changes or
+project format migration are introduced. The original language-server backend and
+its C++ member-mangling rules are not copied.
+
+- ST/IL: GVL members, local/external declarations, project POUs/types, nested
+  STRUCT members, indexed arrays and public custom FB members. Standard FB
+  member completion remains available. Existing callable/snippet completions
+  are retained. A standard FB member navigates to its project's instance
+  declaration because the bundled library has no editable project POU.
+- C++: authored PLC scalar and elementary-array aliases and supported named
+  GVL members. Unsupported STRUCT/FB native accesses are not advertised.
+  This is not a clangd service: arbitrary C++ classes, templates, includes and
+  helper-function definitions are outside this project-model resolver.
+- The declaration code views of POUs, GVLs, resource globals and data types also
+  offer project symbols and definition navigation.
+- Definition lookup/preview does not activate a tab or mutate the project.
+  Explicit navigation opens the existing declaration view, selects the relevant
+  table row where supported, or focuses an already open declaration buffer.
+  Existing code drafts are retained, including invalid text. Invalid variable
+  declarations yield no speculative members; data types retain their last valid
+  model under the existing validation rules.
+- Ctrl+click and the editor context menu use Monaco navigation. **Ctrl+F12**
+  (Cmd+F12 on macOS) is the additional keyboard command; the existing application
+  F12 perspective switch is preserved. Ctrl+Space opens completion suggestions.
+- Providers are scoped to their source model, read current unsaved project
+  state, and release their registration and preview models on teardown. Comments
+  and strings are excluded. There is no save, build, download or debugger action.
+
+Validation: 85 regression suites / 759 tests passed, excluding the previously
+documented compiler-module Electron mock failures. Project TypeScript checking
+(`--noEmit --skipLibCheck`) and ESLint passed. Tests cover nested accesses,
+ST/C++ naming differences, IO/RETAIN metadata, live and inactive declaration
+buffers, invalid declarations, source isolation, preview purity, draft retention
+and provider disposal.
+
+The final 20 focused symbol/provider tests also passed after the Monaco Action2
+command dispatch correction. Production renderer build and isolated Electron
+acceptance passed: ST GVL completion/navigation, STRUCT field navigation, C++
+aliases and GVL navigation, and navigation to an unsaved declaration without
+losing its text. The original project remained untouched. Three known Monaco
+WordHighlighter cancellation messages during tab disposal were traced through
+the production source map to `async.js` / `wordHighlighter.js`; no other renderer
+errors were observed. The existing development cancellation guard cannot match
+their minified production class names; it was not broadened to suppress unrelated errors.
+
+Manual acceptance on a project copy:
+1. In an ST body type `GVL_IO.` and press Ctrl+Space; inspect member names/types
+   and any IO address / RETAIN information.
+2. Use Ctrl+F12 or Ctrl+click on a member to open its GVL. Repeat for a STRUCT
+   field and a declared external variable. Hover/preview alone must not switch tabs.
+3. In C++ request a POU variable by its authored name and a supported GVL member;
+   no STruC++ uppercase/underscore member aliases should be introduced.
+4. Leave a variable declaration unsaved in code mode, navigate away and back to
+   its definition, and verify that the draft survives. F12 still switches perspective.

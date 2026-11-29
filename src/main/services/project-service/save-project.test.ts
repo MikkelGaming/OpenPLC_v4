@@ -7,6 +7,10 @@ jest.mock('electron', () => ({ app: {}, BrowserWindow: jest.fn(), dialog: {} }))
 jest.mock('@root/main/utils', () => ({ fileOrDirectoryExists: jest.fn(() => true) }))
 jest.mock('../../../utils/i18n', () => ({ i18n: { t: (key: string) => key } }))
 jest.mock('./utils', () => ({}))
+jest.mock('./utils/data-type-files', () => ({
+  writeDataTypesAndProject: (root: string, project: unknown) =>
+    promises.writeFile(join(root, 'project.json'), JSON.stringify(project, null, 2)),
+}))
 jest.mock('@root/utils/PLC/pou-text-serializer', () => ({ serializePouToText: () => 'PROGRAM main END_PROGRAM' }))
 jest.mock('fs', () => ({ promises: { writeFile: jest.fn(), mkdir: jest.fn(), unlink: jest.fn() } }))
 

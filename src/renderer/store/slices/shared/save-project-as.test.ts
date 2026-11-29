@@ -237,3 +237,22 @@ it('allows only one Save As dialog at a time', async () => {
   finish({ success: false, canceled: true })
   await first
 })
+
+it('refuses invalid datatype drafts before Save As or build snapshots without dropping the buffer', async () => {
+  const state = fixture()
+  state.project.data.dataTypes = [{ name: 'StatusData', derivation: 'structure', variable: [] }]
+  state.editors = [
+    {
+      type: 'plc-datatype',
+      meta: { name: 'StatusData', derivation: 'structure' },
+      structure: { selectedRow: '-1', description: '', display: 'code', code: 'TYPE\nStatusData : STRUCT' },
+    },
+  ]
+  const before = JSON.stringify(state)
+  expect(() => snapshotProject(state)).toThrow('StatusData')
+  const save = jest.fn()
+  const result = await createSaveProjectAsAction(() => state, jest.fn(), save)()
+  expect(result.success).toBe(false)
+  expect(save).not.toHaveBeenCalled()
+  expect(JSON.stringify(state)).toBe(before)
+})

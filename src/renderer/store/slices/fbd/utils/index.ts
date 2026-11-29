@@ -6,6 +6,7 @@ import { VariableNode } from '@root/renderer/components/_atoms/graphical-editor/
 import { BlockVariant } from '@root/renderer/components/_atoms/graphical-editor/types/block'
 import { buildGenericNode } from '@root/renderer/components/_molecules/graphical-editor/fbd/fbd-utils/nodes'
 import { newGraphicalEditorNodeID } from '@root/utils/new-graphical-editor-node-id'
+import { hasLegacyInOutPins } from '@root/utils/PLC/inout-pins'
 import { Edge, Node } from '@xyflow/react'
 
 import { FBDRungState } from '../types'
@@ -26,6 +27,7 @@ export const pasteNodesAtFBD = (nodes: Node[], edges: Edge[], mouse: { x: number
   const newNodes: Node[] = []
   for (const node of nodes) {
     const newNode = buildGenericNode({
+      legacyInOut: node.type === 'block' && hasLegacyInOutPins(node.data),
       id: newGraphicalEditorNodeID(node.type),
       nodeType: (node.type as CustomFbdNodeTypes) ?? 'default',
       position: {
