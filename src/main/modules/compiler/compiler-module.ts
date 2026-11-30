@@ -25,6 +25,7 @@ import JSZip from 'jszip'
 import * as tftp from 'tftp'
 
 import type { ArduinoCoreControl, HalsFile } from './compiler-types'
+import { getEurosonicProgramMd5, requestEurosonicControl, verifyEurosonicActivation } from './eurosonic-activation'
 import { writeEurosonicCppFiles } from './eurosonic-cpp'
 import {
   EUROSONIC_PLC_FLASH_SIZE_BYTES,
@@ -1429,24 +1430,14 @@ class CompilerModule {
       // Validate before MODE_SAFEOP so an invalid or oversized binary cannot
       // alter the state of the running PLC application.
       const binarySize = await this.validateBinaryForBoard(boardTarget, binaryPath, handleOutputData)
+      const expectedMd5 = getEurosonicProgramMd5(await readFile(binaryPath))
 
       // ==========================================
       // SCHRITT 1: PLC THREAD STOPPEN
       // ==========================================
       handleOutputData('Stopping PLC thread on board (MODE_SAFEOP)...', 'info')
-      try {
-        // Nutzt die native fetch-API von Node.js/Electron
-        await fetch(`http://${runtimeIpAddress}/api/plcstop`, {
-          signal: AbortSignal.timeout(CompilerModule.TFTP_REQUEST_TIMEOUT_MS),
-        })
-
-        // 500ms warten, damit der Task auf dem Board Zeit hat, sich sauber zu beenden
-        await new Promise((resolve) => setTimeout(resolve, 500))
-      } catch (fetchErr) {
-        handleOutputData(`Warning: /api/stop failed: ${(fetchErr as Error).message}`, 'error')
-        // Wir werfen hier keinen Fehler, falls das Board frisch gestartet ist
-        // und der Task ohnehin noch nicht läuft.
-      }
+      await requestEurosonicControl(runtimeIpAddress, 'plcstop', CompilerModule.TFTP_REQUEST_TIMEOUT_MS)
+      await new Promise((resolve) => setTimeout(resolve, 500))
 
       // ==========================================
       // SCHRITT 2: TFTP UPLOAD (Dein funktionierender Code)
@@ -1514,13 +1505,9 @@ class CompilerModule {
       // SCHRITT 3: PLC THREAD STARTEN
       // ==========================================
       handleOutputData('Starting PLC thread with new program (MODE_OP)...', 'info')
-      try {
-        await fetch(`http://${runtimeIpAddress}/api/plcstart`, {
-          signal: AbortSignal.timeout(CompilerModule.TFTP_REQUEST_TIMEOUT_MS),
-        })
-      } catch (fetchErr) {
-        handleOutputData(`Warning: /api/start failed: ${(fetchErr as Error).message}`, 'error')
-      }
+      await requestEurosonicControl(runtimeIpAddress, 'plcstart', CompilerModule.TFTP_REQUEST_TIMEOUT_MS)
+      handleOutputData('Verifying target program identity...', 'info')
+      await verifyEurosonicActivation(runtimeIpAddress, expectedMd5)
 
       handleOutputData('Update sequence completed successfully!', 'info')
       return { success: true }
