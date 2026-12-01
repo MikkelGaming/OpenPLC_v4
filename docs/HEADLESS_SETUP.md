@@ -56,7 +56,7 @@ The script will verify that the following dependencies are installed:
 - `python3` - Python runtime
 
 ### Node.js Dependencies
-- `node` - Node.js runtime
+- `node` - Node.js runtime `>=22.13.0 <24` (Node.js 22 LTS recommended)
 - `npm` - Node package manager
 
 ### Additional Tools
@@ -76,9 +76,11 @@ sudo apt-get install -y xvfb x11vnc fluxbox scrot libfuse2 python3
 # Option 1: Using nvm (recommended)
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.0/install.sh | bash
 source ~/.bashrc
-nvm install --lts
+nvm install 22
+nvm use 22
 
 # Option 2: Using package manager
+# Ensure the configured repository provides Node.js >=22.13.0 and <24.
 sudo apt-get install -y nodejs npm
 
 # Clone noVNC and websockify
