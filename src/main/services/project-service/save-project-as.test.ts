@@ -76,7 +76,10 @@ afterEach(async () => {
 it('writes the supplied unsaved snapshot and leaves original bytes untouched', async () => {
   const data = input()
   const before = structuredClone(data)
-  expect(await service.saveProjectAs(data)).toEqual({ success: true, projectPath: target })
+  const result = await service.saveProjectAs(data)
+  // Windows runners may expose TEMP through an 8.3 alias (RUNNER~1).
+  // Save As returns the canonical path, which still identifies this directory.
+  expect(result).toEqual({ success: true, projectPath: await promises.realpath(target) })
   const text = await promises.readFile(join(target, 'pous/programs/main.st'), 'utf8')
   expect(text).toContain('Counter := 42;')
   expect(text).toContain('Counter : INT;')
