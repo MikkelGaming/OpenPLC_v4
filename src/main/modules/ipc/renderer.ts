@@ -332,8 +332,9 @@ const rendererProcessBridge = {
       jwtToken?: string
     },
     expectedMd5: string,
-  ): Promise<{ success: boolean; match?: boolean; targetMd5?: string; error?: string }> =>
-    ipcRenderer.invoke('debugger:verify-md5', connectionType, connectionParams, expectedMd5),
+    eurosonic?: boolean,
+  ): Promise<{ success: boolean; match?: boolean; targetMd5?: string; error?: string; diagnostic?: string }> =>
+    ipcRenderer.invoke('debugger:verify-md5', connectionType, connectionParams, expectedMd5, eurosonic),
 
   debuggerReadProgramStMd5: (
     projectPath: string,

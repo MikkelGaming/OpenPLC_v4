@@ -34,6 +34,7 @@ import { ProjectState } from '../../../renderer/store/slices'
 import { PLCPou, PLCProject } from '../../../types/PLC/open-plc'
 import { MainIpcModule, MainIpcModuleConstructor } from '../../contracts/types/modules/ipc/main'
 import { logger } from '../../services'
+import { readEurosonicDiagnostic } from '../compiler/eurosonic-activation'
 import { IecDebugState, ModbusTcpClient } from '../modbus/modbus-client'
 import { ModbusRtuClient } from '../modbus/modbus-rtu-client'
 import { WebSocketDebugClient } from '../websocket/websocket-debug-client'
@@ -860,7 +861,12 @@ class MainProcessBridge implements MainIpcModule {
       jwtToken?: string
     },
     expectedMd5: string,
-  ): Promise<{ success: boolean; match?: boolean; targetMd5?: string; error?: string }> => {
+    eurosonic?: boolean,
+  ): Promise<{ success: boolean; match?: boolean; targetMd5?: string; error?: string; diagnostic?: string }> => {
+    const diagnostic =
+      eurosonic && connectionType === 'tcp' && connectionParams.ipAddress
+        ? readEurosonicDiagnostic(connectionParams.ipAddress)
+        : undefined
     let client: ModbusTcpClient | ModbusRtuClient | null = null
     let wsClient: WebSocketDebugClient | null = null
     try {
@@ -919,13 +925,14 @@ class MainProcessBridge implements MainIpcModule {
       client.disconnect()
 
       const match = targetMd5.toLowerCase() === expectedMd5.toLowerCase()
-      return { success: true, match, targetMd5 }
+      return { success: true, match, targetMd5, diagnostic: await diagnostic }
     } catch (error) {
       client?.disconnect()
       wsClient?.disconnect()
       return {
         success: false,
         error: error instanceof Error ? error.message : 'Unknown error during MD5 verification',
+        diagnostic: await diagnostic,
       }
     }
   }

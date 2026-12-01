@@ -25,7 +25,12 @@ import JSZip from 'jszip'
 import * as tftp from 'tftp'
 
 import type { ArduinoCoreControl, HalsFile } from './compiler-types'
-import { getEurosonicProgramMd5, requestEurosonicControl, verifyEurosonicActivation } from './eurosonic-activation'
+import {
+  getEurosonicProgramMd5,
+  readEurosonicDiagnostic,
+  requestEurosonicControl,
+  verifyEurosonicActivation,
+} from './eurosonic-activation'
 import { writeEurosonicCppFiles } from './eurosonic-cpp'
 import {
   EUROSONIC_PLC_FLASH_SIZE_BYTES,
@@ -1515,6 +1520,8 @@ class CompilerModule {
       // Fängt Fehler aus dem TFTP-Upload oder generelle Exceptions ab
       const errorMsg = `Upload sequence failed: ${(e as Error).message}`
       handleOutputData(errorMsg, 'error')
+      const diagnostic = await readEurosonicDiagnostic(runtimeIpAddress)
+      if (diagnostic) handleOutputData(diagnostic, 'error')
       throw new Error(errorMsg)
     }
   }

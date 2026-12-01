@@ -4,7 +4,7 @@ $runtimeRoot = (Resolve-Path "$PSScriptRoot/../..").Path
 $repo = (Resolve-Path "$runtimeRoot/../../..").Path
 $stage = Join-Path $env:TEMP ('gen2-plc-fixture-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage | Out-Null
-foreach ($file in @('CMakeLists.txt','toolchain.cmake','openplc.lds','precompile.py','generate_storage.py','generate_tasks.py')) {
+foreach ($file in @('CMakeLists.txt','toolchain.cmake','openplc.lds','precompile.py','generate_storage.py','generate_tasks.py','check_cpp_objects.py')) {
     Copy-Item (Join-Path $runtimeRoot $file) $stage
 }
 New-Item -ItemType Directory -Path "$stage/runtime","$stage/src" | Out-Null

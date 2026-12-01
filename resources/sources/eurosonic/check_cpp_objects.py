@@ -29,8 +29,35 @@ def check_object(path):
             )
 
 
-def main():
-    root = pathlib.Path(sys.argv[1])
+# M7 reserves 16 KiB per PLC task. Keep 2 KiB for the caller and RTOS
+# context. The report measures individual functions, not nested call chains.
+PLC_MAX_FRAME_BYTES = 14 * 1024
+
+
+def check_stack(root):
+    largest = 0
+    checked = 0
+    for report in root.rglob("*.su"):
+        for line in report.read_text(encoding="utf-8").splitlines():
+            if not line:
+                continue
+            function, size, kind = line.rsplit("\t", 2)
+            used = int(size)
+            checked += 1
+            if used > PLC_MAX_FRAME_BYTES:
+                raise ValueError(
+                    f"{function}: local variables require {used} bytes in one call "
+                    f"(PLC limit {PLC_MAX_FRAME_BYTES}). Reduce large local buffers."
+                )
+            if kind == "dynamic":
+                print(f"Warning: {function}: variable stack usage could not be bounded.", file=sys.stderr)
+            largest = max(largest, used)
+    if not checked:
+        raise ValueError("No compiler stack usage data was generated.")
+    print(f"PLC stack check: largest individual function uses {largest} bytes.")
+
+
+def check_cpp(root):
     objects = [p for p in root.rglob("eurosonic_cpp_*.cpp.*") if p.suffix in (".o", ".obj")]
     if not objects:
         raise ValueError(f"No generated C++ objects found in {root}")
@@ -41,7 +68,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        root = pathlib.Path(sys.argv[1])
+        if "--stack" in sys.argv:
+            check_stack(root)
+        if "--cpp" in sys.argv or len(sys.argv) == 2:
+            check_cpp(root)
     except (ValueError, OSError, struct.error, IndexError) as error:
-        print(f"C++ validation failed: {error}", file=sys.stderr)
+        print(f"PLC build validation failed: {error}", file=sys.stderr)
         sys.exit(1)

@@ -1027,7 +1027,19 @@ export const DefaultWorkspaceActivityBar = ({ zoom }: DefaultWorkspaceActivityBa
         message: `Requesting MD5 from target at ${targetDisplay}...`,
       })
 
-      const verifyResult = await window.bridge.debuggerVerifyMd5(connectionType, connectionParams, expectedMd5)
+      const verifyResult = await window.bridge.debuggerVerifyMd5(
+        connectionType,
+        connectionParams,
+        expectedMd5,
+        isEurosonicTarget(availableBoards.get(boardTarget)) && !isRuntimeTarget,
+      )
+      if (verifyResult.diagnostic) {
+        consoleActions.addLog({
+          id: crypto.randomUUID(),
+          level: 'warning',
+          message: verifyResult.diagnostic,
+        })
+      }
 
       if (!verifyResult.success) {
         consoleActions.addLog({
